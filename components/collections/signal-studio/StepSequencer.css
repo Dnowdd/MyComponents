@@ -1,0 +1,35 @@
+.step-sequencer {
+  width: min(85%, 290px);
+  display: grid;
+  gap: 7px;
+  font:
+    10px ui-monospace,
+    monospace;
+  color: #bdc4b6;
+}
+.step-sequencer > div {
+  display: grid;
+  grid-template-columns: 27px repeat(8, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+.step-sequencer button {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 24px;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 3px;
+  background: #30342d;
+  border: 1px solid #4a5043;
+  cursor: pointer;
+}
+.step-sequencer button[aria-pressed="true"] {
+  background: #b7e67c;
+  border-color: #d1eda6;
+}
+.step-numbers {
+  color: #949a8d;
+  text-align: center;
+  font-size: 9px;
+}

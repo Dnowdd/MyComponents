@@ -1,0 +1,43 @@
+.channel-mixer {
+  width: min(80%, 275px);
+  display: grid;
+  gap: 17px;
+  font:
+    10px/1.2 ui-monospace,
+    monospace;
+  color: #b1b5aa;
+}
+.channel-mixer label {
+  display: grid;
+  grid-template-columns: max-content minmax(40px, 1fr) 30px;
+  align-items: center;
+  gap: 12px;
+}
+.channel-mixer output {
+  text-align: right;
+  color: #c2c7ba;
+}
+.channel-mixer input {
+  appearance: none;
+  height: 5px;
+  width: 100%;
+  border-radius: 3px;
+  margin: 0;
+  cursor: pointer;
+}
+.channel-mixer input::-webkit-slider-thumb {
+  appearance: none;
+  height: 15px;
+  width: 7px;
+  border-radius: 2px;
+  background: #d4f5a8;
+  border: 1px solid #e1f6c8;
+  box-shadow: 0 1px 3px #0008;
+}
+.channel-mixer input::-moz-range-thumb {
+  height: 13px;
+  width: 5px;
+  border-radius: 2px;
+  background: #d4f5a8;
+  border: 1px solid #e1f6c8;
+}

@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  devIndicators: false,
+  outputFileTracingIncludes: {
+    "/api/mcp": ["./components/collections/**/*", "./package.json"],
+    "/": ["./components/collections/**/*", "./package.json"],
+  },
   experimental: {
     agentFeedback: true,
   },

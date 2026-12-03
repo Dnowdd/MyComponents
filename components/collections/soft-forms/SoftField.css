@@ -1,0 +1,97 @@
+.soft-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  width: min(100%, 250px);
+  color: #4a3658;
+  font:
+    14px/1.3 system-ui,
+    sans-serif;
+}
+.soft-field label {
+  font-weight: 600;
+  font-size: 13px;
+  padding-left: 14px;
+}
+.soft-field-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 16px;
+  height: 50px;
+  border-radius: 999px;
+  background: #fffaff;
+  border: 1.5px solid #e6d6f1;
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 6px 14px -8px #8c5fb066;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.soft-field-box:focus-within {
+  border-color: #b48ad6;
+  box-shadow:
+    0 0 0 4px #d9c2ef66,
+    0 6px 14px -8px #8c5fb066;
+}
+.soft-field[data-state="invalid"] .soft-field-box {
+  border-color: #eea2a2;
+}
+.soft-field input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: 600 16px/1 system-ui, sans-serif;
+  letter-spacing: 0.4px;
+}
+.soft-field input::placeholder {
+  color: #b9a6c8;
+  font-weight: 500;
+}
+.soft-field-badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: #f1e6f9;
+  color: #8a63ab;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.soft-field[data-state="valid"] .soft-field-badge {
+  background: #d6ecc0;
+  color: #44702a;
+}
+.soft-field[data-state="invalid"] .soft-field-badge {
+  background: #fbdada;
+  color: #a64545;
+}
+.soft-field-badge svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.soft-field small {
+  padding-left: 14px;
+  min-height: 1.3em;
+  font-size: 12px;
+  color: #8f7a9f;
+}
+.soft-field[data-state="invalid"] small {
+  color: #b14f4f;
+}
+.soft-field[data-state="valid"] small {
+  color: #4e7a33;
+}

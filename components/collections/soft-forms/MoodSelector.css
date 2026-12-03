@@ -1,0 +1,44 @@
+.mood-selector {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.mood-selector button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 52px;
+  border: 0;
+  background: none;
+  font:
+    12px system-ui,
+    sans-serif;
+  color: #4d365e;
+  cursor: pointer;
+}
+.mood-selector svg {
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  padding: 6px;
+  border-radius: 45% 55% 49% 51%;
+  background: #e9d7f5;
+  color: #5a406e;
+  fill: currentColor;
+}
+.mood-selector button:nth-child(2) svg {
+  background: #ffe3c2;
+}
+.mood-selector button:nth-child(3) svg {
+  background: #d9e9ab;
+}
+.mood-selector path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.mood-selector button[aria-pressed="true"] svg {
+  outline: 2px solid #59416d;
+  outline-offset: 3px;
+}

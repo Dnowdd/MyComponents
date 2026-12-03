@@ -1,0 +1,37 @@
+.studio-transport {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.studio-transport output {
+  font:
+    22px/1 ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  color: #dbe4d0;
+}
+.studio-transport > div {
+  display: flex;
+  gap: 5px;
+}
+.studio-transport button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 32px;
+  border: 1px solid #484d43;
+  border-radius: 5px;
+  background: linear-gradient(#343831, #292c26);
+  color: #bdc2b5;
+  cursor: pointer;
+}
+.studio-transport button.transport-play {
+  background: #c2ed87;
+  color: #26311b;
+  border-color: #d3efad;
+}
+.studio-transport button svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}

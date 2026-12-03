@@ -1,0 +1,190 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
+import type { GalleryCollection, GalleryComponent } from "@/lib/gallery";
+import { themes } from "@/lib/themes";
+import { McpDialog, SourceDialog } from "./dialogs";
+import { Icon, Logo } from "./icons";
+import { Slide } from "./slides";
+import ThemeToggle from "./theme-toggle";
+
+const MOVE_MS = 700;
+
+function subscribeHash(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+const readHash = () => window.location.hash.slice(1);
+const serverHash = () => "";
+
+function ignoresKeys(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest("input, textarea, select, [role=slider], [role=tablist]") !==
+      null
+  );
+}
+
+export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
+  const hash = useSyncExternalStore(subscribeHash, readHash, serverHash);
+  const index = Math.max(
+    0,
+    gallery.findIndex((c) => c.id === hash),
+  );
+  const [moving, setMoving] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const [source, setSource] = useState<{
+    component: GalleryComponent;
+    variantId: string;
+  } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+
+  const animate = useCallback(() => {
+    setMoving(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMoving(false), MOVE_MS);
+  }, []);
+
+  const go = useCallback(
+    (i: number) => {
+      const next = (i + gallery.length) % gallery.length;
+      if (next === index) return;
+      animate();
+      window.location.hash = gallery[next].id;
+    },
+    [animate, gallery, index],
+  );
+
+  useEffect(() => {
+    window.addEventListener("hashchange", animate);
+    return () => {
+      window.removeEventListener("hashchange", animate);
+      clearTimeout(timer.current);
+    };
+  }, [animate]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (mcpOpen || source || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (ignoresKeys(e.target)) return;
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, index, mcpOpen, source]);
+
+  return (
+    <div className={"app" + (moving ? " moving" : "")}>
+      <header className="glass glass-header">
+        <a className="brand" href={"#" + gallery[0].id} aria-label="my-components, first collection">
+          <Logo />
+          <span>my-components</span>
+        </a>
+        <div className="header-actions">
+          <ThemeToggle />
+          <button className="mcp-btn" onClick={() => setMcpOpen(true)}>
+            <Icon name="plug" size={15} />
+            <span>Connect MCP</span>
+          </button>
+        </div>
+      </header>
+
+      <main
+        className="viewport"
+        onTouchStart={(e) => {
+          const target = e.target as HTMLElement;
+          touch.current = target.closest(".card-stage, input, .seg")
+            ? null
+            : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }}
+        onTouchEnd={(e) => {
+          if (touch.current) {
+            const dx = e.changedTouches[0].clientX - touch.current.x;
+            const dy = e.changedTouches[0].clientY - touch.current.y;
+            if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5)
+              go(index + (dx < 0 ? 1 : -1));
+          }
+          touch.current = null;
+        }}
+      >
+        <div
+          className="track"
+          style={{ transform: `translate3d(${-index * 100}%, 0, 0)` }}
+        >
+          {gallery.map((c, i) => {
+            return (
+              <section
+                key={c.id}
+                id={"slide-" + c.id}
+                className="slide"
+                aria-label={c.name}
+                aria-hidden={i !== index}
+                inert={i !== index}
+              >
+                <Slide
+                  collection={c}
+                  theme={themes[c.id]}
+                  onSource={(component, variantId) =>
+                    setSource({ component, variantId })
+                  }
+                />
+              </section>
+            );
+          })}
+        </div>
+      </main>
+
+      <nav className="glass dock" aria-label="Collections">
+        <button
+          className="dock-arrow"
+          aria-label="Previous collection"
+          onClick={() => go(index - 1)}
+        >
+          <Icon name="left" size={16} />
+        </button>
+        <ol>
+          {gallery.map((c, i) => (
+            <li key={c.id}>
+              <button
+                aria-current={i === index ? "page" : undefined}
+                onClick={() => go(i)}
+                style={{ "--dot": themes[c.id].accent } as CSSProperties}
+              >
+                <i aria-hidden="true" />
+                <span className="dock-num">{String(i + 1).padStart(2, "0")}</span>
+                <span className="dock-name">{c.name}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button
+          className="dock-arrow"
+          aria-label="Next collection"
+          onClick={() => go(index + 1)}
+        >
+          <Icon name="right" size={16} />
+        </button>
+      </nav>
+
+      {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
+      {source && (
+        <SourceDialog
+          component={source.component}
+          initialVariant={source.variantId}
+          onClose={() => setSource(null)}
+        />
+      )}
+    </div>
+  );
+}
