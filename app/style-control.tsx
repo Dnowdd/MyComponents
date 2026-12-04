@@ -80,7 +80,8 @@ export default function StyleControl() {
             ))}
           </div>
           <p className="style-note">
-            Applies to every component. Paste the CSS into your theme.css.
+            Applies to every component, in light and dark. Paste the CSS after
+            the theme tokens in your global CSS.
           </p>
           <div className="style-actions">
             {changed && (

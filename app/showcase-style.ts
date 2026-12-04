@@ -1,7 +1,5 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 
-const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
-
 export const ACCENTS = [
   {
     id: "blue",
@@ -116,39 +114,24 @@ const accentOf = (id: AccentId) =>
 const cornersOf = (id: CornerId) =>
   CORNERS.find((c) => c.id === id) ?? CORNERS[1];
 
-function focusColor(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${n >> 16} ${(n >> 8) & 255} ${n & 255} / 0.28)`;
-}
-
-function tokens(style: ShowcaseStyle): [string, string][] {
-  const { scale } = accentOf(style.accent);
+function radiusTokens(style: ShowcaseStyle): [string, string][] {
   const { radii } = cornersOf(style.corners);
-  return [
-    ...STEPS.map((step, i): [string, string] => [
-      `--color-primary-${step}`,
-      scale[i],
-    ]),
-    ["--color-focus", focusColor(scale[6])],
-    ...RADII.map((r, i): [string, string] => [`--radius-${r}`, radii[i]]),
-  ];
+  return RADII.map((r, i): [string, string] => [`--radius-${r}`, radii[i]]);
 }
 
 export function styleVars(style: ShowcaseStyle): CSSProperties {
   const { scale } = accentOf(style.accent);
-  const focus = focusColor(scale[6]);
   return {
-    ...Object.fromEntries(tokens(style)),
-    "--color-brand": scale[6],
-    "--color-brand-hover": scale[7],
-    "--shadow-focus": `0 0 0 0.1875rem ${focus}`,
-    "--shadow-focus-inset": `inset 0 0 0 0.1875rem ${focus}`,
+    ...Object.fromEntries(radiusTokens(style)),
+    "--accent-light": scale[6],
+    "--accent-dark": scale[5],
   } as CSSProperties;
 }
 
 export function styleCss(style: ShowcaseStyle) {
-  const lines = tokens(style).map(([name, value]) => `  ${name}: ${value};`);
-  return `@theme {\n${lines.join("\n")}\n}\n`;
+  const { scale } = accentOf(style.accent);
+  const radii = radiusTokens(style).map(([n, v]) => `  ${n}: ${v};`);
+  return `@theme {\n${radii.join("\n")}\n}\n\n:root {\n  --fk-brand: ${scale[6]};\n}\n\n.dark {\n  --fk-brand: ${scale[5]};\n}\n`;
 }
 
 export const swatchOf = (id: AccentId) => accentOf(id).scale[5];

@@ -42,20 +42,36 @@ function aliasImports(code: string) {
     .replace(/from "\.\/([\w-]+)"/g, 'from "@/components/ui/$1"');
 }
 
-function themeVars(css: string) {
-  const block = css.match(/@theme\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+function declarations(block: string) {
   const vars: Record<string, string> = {};
   for (const [, name, value] of block.matchAll(/--([\w-]+):\s*([^;]+);/g))
-    vars[name] = value.replace(/\s+/g, " ").trim();
-  const resolve = (value: string, depth = 0): string =>
-    depth > 8
-      ? value
-      : value.replace(/var\(--([\w-]+)\)/g, (match, name: string) =>
-          vars[name] ? resolve(vars[name], depth + 1) : match,
-        );
-  return Object.fromEntries(
-    Object.entries(vars).map(([name, value]) => [name, resolve(value)]),
-  );
+    vars[name] = value
+      .replace(/\s+/g, " ")
+      .replace(/\(\s/g, "(")
+      .replace(/\s\)/g, ")")
+      .trim();
+  return vars;
+}
+
+function blocks(css: string, selector: RegExp) {
+  return [
+    ...css.matchAll(
+      new RegExp(`${selector.source}\\s*\\{([\\s\\S]*?)\\n\\}`, "g"),
+    ),
+  ]
+    .map((match) => match[1])
+    .join("\n");
+}
+
+function themeVars(css: string) {
+  return {
+    theme: {
+      ...declarations(blocks(css, /@theme/)),
+      ...declarations(blocks(css, /@theme inline/)),
+    },
+    light: declarations(blocks(css, /:root/)),
+    dark: declarations(blocks(css, /\.dark,\s*\[data-theme="dark"\]/)),
+  };
 }
 
 async function files(item: ManifestItem) {
@@ -110,7 +126,7 @@ export async function registryItem(
     ),
     files: [...(await files(item)), ...(await assetFiles(item))],
     ...(item.type === "style"
-      ? { cssVars: { theme: themeVars(await source(item.files[0])) } }
+      ? { cssVars: themeVars(await source(item.files[0])) }
       : {}),
   };
 }

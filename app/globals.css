@@ -384,7 +384,8 @@
   padding: 14px;
   border-radius: 10px;
   pointer-events: none;
-  color: #334155;
+  background: var(--fk-canvas);
+  color: var(--fk-body);
   min-height: 0;
 }
 .search-name {

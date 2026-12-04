@@ -49,21 +49,23 @@
   letter-spacing: -0.03em;
 }
 
+.fk-scope {
+  --fk-brand: var(--accent-light);
+}
+[data-theme="dark"] .fk-scope {
+  --fk-brand: var(--accent-dark);
+}
 .group {
-  --text: #1e293b;
-  --muted: #64748b;
-  --faint: #8a97a8;
-  --card: #ffffff;
-  --card-line: #e2e8f0;
-  --card-line-hover: #cbd5e1;
-  --control: #ffffff;
-  --control-line: #dbe2ea;
-  --control-hover: #f4f7fa;
-  --seg-bg: #eef2f6;
-  --seg-on: #1e293b;
-  --seg-on-ink: #ffffff;
-  --accent-mix: 80%;
-  --modal-shadow: 0 24px 60px -24px rgb(15 23 42 / 0.3);
+  --text: var(--fk-strong);
+  --muted: var(--fk-muted);
+  --faint: var(--fk-subtle);
+  --card: var(--fk-surface);
+  --card-line: var(--fk-line);
+  --card-line-hover: var(--fk-line-strong);
+  --control: var(--fk-surface);
+  --control-line: var(--fk-line);
+  --control-hover: var(--fk-surface-hover);
+  --surface: var(--fk-canvas);
   display: flex;
   flex-direction: column;
   border-radius: 28px;
@@ -124,7 +126,7 @@
 }
 .icon-btn:hover:not(:disabled),
 .icon-btn[aria-expanded="true"] {
-  background: rgb(15 23 42 / 0.06);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
 }
 .icon-btn:disabled {
@@ -279,7 +281,7 @@
     color 0.2s;
 }
 .nav-arrow:hover {
-  background: rgb(15 23 42 / 0.06);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
 }
 
@@ -293,7 +295,7 @@
   inset: 0;
   display: grid;
   align-content: start;
-  color: var(--stage-ink);
+  color: var(--fk-body);
   background: var(--surface);
   transform-origin: right top;
   transition:
@@ -354,13 +356,13 @@
   padding: 0;
   border: 0;
   border-radius: 3px;
-  background: rgb(15 23 42 / 0.16);
+  background: color-mix(in srgb, var(--text) 18%, transparent);
   transition:
     width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
     background 0.2s;
 }
 .dots button:hover {
-  background: rgb(15 23 42 / 0.35);
+  background: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .dots button[aria-selected="true"] {
   width: 18px;

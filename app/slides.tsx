@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { previews } from "@/components/catalog";
 import type {
   GalleryCollection,
@@ -264,7 +264,7 @@ function Group({
   return (
     <section
       ref={groupRef}
-      className="group"
+      className="group fk-scope"
       aria-label={group.name}
       style={styleVars(style)}
       onKeyDown={(e) => {
@@ -367,15 +367,7 @@ export function Slide({
   }));
 
   return (
-    <div
-      className="collection"
-      style={
-        {
-          "--surface": theme.surface,
-          "--stage-ink": theme.ink,
-        } as CSSProperties
-      }
-    >
+    <div className="collection">
       <div className="collection-head">
         <div>
           <h2>{collection.name}</h2>

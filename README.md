@@ -43,7 +43,7 @@ O zip dos assets também pode ser baixado em `/api/assets?folder=<pasta>`. Só p
 
 ## Coleção atual
 
-**Field Kit**: inputs com label flutuante, máscaras, validação ao vivo e presets brasileiros (CPF, CNPJ, CEP, telefone com bandeira do país, estado com bandeira, data, dinheiro, endereço via ViaCEP). Os estilos usam Tailwind v4, com os tokens em `components/collections/field-kit/theme.css`. O comando do shadcn injeta esses tokens no CSS do projeto. Para criar uma máscara própria, use `createMask`, exportado por `ui/text-field.tsx`: `9` é dígito, `A` é letra e `*` aceita os dois.
+**Field Kit**: inputs com label flutuante, máscaras, validação ao vivo e presets brasileiros (CPF, CNPJ, CEP, telefone com bandeira do país, estado com bandeira, data, dinheiro, endereço via ViaCEP). Os estilos usam Tailwind v4, com os tokens em `components/collections/field-kit/theme.css`. As cores semânticas vêm de variáveis `--fk-*`, com valores claros em `:root` e escuros em `.dark` ou `[data-theme="dark"]`, então os componentes acompanham o tema escuro. Para trocar a cor de destaque, basta mudar `--fk-brand`; os tons derivados (hover, fundo suave, foco) são calculados a partir dela. O comando do shadcn injeta esses tokens no CSS do projeto. Para criar uma máscara própria, use `createMask`, exportado por `ui/text-field.tsx`: `9` é dígito, `A` é letra e `*` aceita os dois.
 
 ## Usar a galeria
 
@@ -51,19 +51,19 @@ O zip dos assets também pode ser baixado em `/api/assets?folder=<pasta>`. Só p
 - Componentes com variações têm setas e pontos para alternar. A próxima variação aparece atrás, menor e com blur.
 - O botão de código mostra o comando de instalação, os arquivos separados em exemplo, componente e compartilhados, a instalação manual, um prompt pronto para o MCP e, quando há assets, o zip para baixar.
 - O botão de link copia um endereço direto para o componente e a variação, no formato `#<coleção>/<componente>/<variação>`. Abrir esse endereço rola até o componente e o destaca.
-- O botão colorido do header troca a cor de destaque e os cantos de todos os componentes, guarda a escolha no navegador e copia o `@theme` correspondente.
+- O botão colorido do header troca a cor de destaque e os cantos de todos os componentes, guarda a escolha no navegador e copia o CSS correspondente (cantos no `@theme` e `--fk-brand` para claro e escuro).
 - A busca do header abre quando você digita e mostra a prévia de cada componente e variação encontrados. Ela busca por nome, categoria ou descrição, sem diferenciar acentos, e com mais de uma coleção pesquisa na atual ou em todas.
 
 Atalhos de teclado:
 
-| Tecla | Ação |
-|---|---|
-| `Ctrl K`, `⌘K` ou `/` | Abrir a busca |
-| `↑` `↓` e `Enter` na busca | Escolher um resultado |
-| `←` `→` `↑` `↓` com um componente em foco | Ir para o componente vizinho |
-| `[` e `]` | Variação anterior ou seguinte |
-| `Enter` com um componente em foco | Abrir o código |
-| `←` `→` fora de um componente | Trocar de coleção |
+| Tecla                                     | Ação                          |
+| ----------------------------------------- | ----------------------------- |
+| `Ctrl K`, `⌘K` ou `/`                     | Abrir a busca                 |
+| `↑` `↓` e `Enter` na busca                | Escolher um resultado         |
+| `←` `→` `↑` `↓` com um componente em foco | Ir para o componente vizinho  |
+| `[` e `]`                                 | Variação anterior ou seguinte |
+| `Enter` com um componente em foco         | Abrir o código                |
+| `←` `→` fora de um componente             | Trocar de coleção             |
 
 ## Adicionar um componente
 
@@ -84,4 +84,4 @@ components/collections/<coleção>/
 
 `npm test` confere se os imports de cada item batem com o `requires` e com as dependências npm declaradas.
 
-Para uma nova coleção, adicione o tema em `lib/themes.ts`: `accent` é a cor da coleção no dock, `surface` é o fundo dos grupos, `ink` é a cor do texto nas prévias e `concept` é a descrição exibida no topo. Com mais de uma coleção, o dock de navegação aparece sozinho. A galeria e o MCP usam o mesmo manifesto.
+Para uma nova coleção, adicione o tema em `lib/themes.ts`: `accent` é a cor da coleção no dock e `concept` é a descrição exibida no topo. O fundo dos grupos e das prévias vem do `--fk-canvas` do tema da coleção. Com mais de uma coleção, o dock de navegação aparece sozinho. A galeria e o MCP usam o mesmo manifesto.

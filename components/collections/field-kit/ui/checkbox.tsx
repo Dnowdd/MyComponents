@@ -54,10 +54,10 @@ const Checkbox = ({
           className={cn(
             "flex size-4.5 items-center justify-center rounded-xs border shadow-xs transition-[background-color,border-color,transform] duration-fast group-active/check:scale-90 peer-focus-visible:shadow-focus motion-reduce:transition-none",
             checked
-              ? "border-brand bg-brand text-white"
+              ? "border-brand bg-brand text-on-brand"
               : invalid
                 ? "border-danger bg-surface"
-                : "border-line-strong bg-surface group-hover/check:border-neutral-400",
+                : "border-line-strong bg-surface group-hover/check:border-line-hover",
           )}
           aria-hidden="true"
         >

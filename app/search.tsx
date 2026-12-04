@@ -2,7 +2,6 @@
 
 import {
   type ComponentType,
-  type CSSProperties,
   useEffect,
   useId,
   useMemo,
@@ -12,7 +11,6 @@ import {
 } from "react";
 import { previews } from "@/components/catalog";
 import type { GalleryCollection } from "@/lib/gallery";
-import { themes } from "@/lib/themes";
 import { Icon } from "./icons";
 import { goTo, type Target } from "./reveal";
 import { styleVars, useShowcaseStyle } from "./showcase-style";
@@ -26,7 +24,6 @@ type Entry = {
   variant: string | null;
   category: string;
   preview: ComponentType | null;
-  surface: string;
   wide: boolean;
   text: string;
   rank: string;
@@ -59,7 +56,6 @@ function buildEntries(gallery: GalleryCollection[]): Entry[] {
         variant: multi ? variant.name : null,
         category: component.category,
         preview: previews[`${component.id}/${variant.id}`] ?? null,
-        surface: themes[collection.id]?.surface ?? "#f1f5f9",
         wide: component.wide,
         rank: fold(`${component.name} ${multi ? variant.name : ""}`),
         text: fold(
@@ -308,15 +304,10 @@ export default function Search({
                       </span>
                       {entry.preview && (
                         <div
-                          className="search-preview"
+                          className="search-preview fk-scope"
                           inert
                           aria-hidden="true"
-                          style={
-                            {
-                              ...styleVars(style),
-                              background: entry.surface,
-                            } as CSSProperties
-                          }
+                          style={styleVars(style)}
                         >
                           <entry.preview />
                         </div>
