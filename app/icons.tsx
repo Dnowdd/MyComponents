@@ -13,7 +13,8 @@ const paths = {
   wave: "M2 12h3l3-7 4 14 4-12 3 5h3",
   down: "m6 9 6 6 6-6",
   file: "M5 3h9l5 5v13H5z M14 3v6h5",
-  package: "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9m0-9L4 7.5m4-2.3 8 4.6",
+  package:
+    "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9m0-9L4 7.5m4-2.3 8 4.6",
   terminal: "m5 8 4 4-4 4m6 1h8",
   download: "M12 4v11m-5-5 5 5 5-5M5 20h14",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4-4",
