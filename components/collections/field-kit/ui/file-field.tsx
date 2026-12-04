@@ -27,7 +27,30 @@ interface FileFieldProps extends Omit<
 const formatSize = (bytes: number): string =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+const fileKey = (file: File): string =>
+  `${file.name}-${file.size}-${file.lastModified}`;
+
+const isAccepted = (file: File, accept: string | undefined): boolean => {
+  const tokens = (accept ?? "")
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  return tokens.some((token) =>
+    token.startsWith(".")
+      ? name.endsWith(token)
+      : token.endsWith("/*")
+        ? type.startsWith(token.slice(0, -1))
+        : type === token,
+  );
+};
+
+const hasFilePayload = (event: DragEvent<HTMLElement>): boolean =>
+  Array.from(event.dataTransfer.types).includes("Files");
 
 const FileField = ({
   files,
@@ -55,19 +78,46 @@ const FileField = ({
     shownError ? `${shownError}|${shakeKey}` : null,
   );
   const hasFiles = files.length > 0;
-  const action = hasFiles ? "Add another file" : label;
+  const action = hasFiles
+    ? multiple
+      ? "Add another file"
+      : "Replace file"
+    : label;
 
   const addFiles = (incoming: FileList | null) => {
     if (!incoming || disabled) return;
-    const list = Array.from(incoming);
-    const tooBig = list.find((file) => file.size > maxSizeMb * 1024 * 1024);
-    setRejected(tooBig ? `"${tooBig.name}" is over ${maxSizeMb} MB.` : null);
-    const valid = list.filter((file) => file.size <= maxSizeMb * 1024 * 1024);
-    if (valid.length)
-      onFilesChange(multiple ? [...files, ...valid] : valid.slice(0, 1));
+    const limit = maxSizeMb * 1024 * 1024;
+    const known = new Set(multiple ? files.map(fileKey) : []);
+    const accepted: File[] = [];
+    let problem: string | null = null;
+    let skipped = 0;
+
+    for (const file of incoming) {
+      const reason = !isAccepted(file, accept)
+        ? `"${file.name}" is not an accepted file type.`
+        : file.size > limit
+          ? `"${file.name}" is over ${maxSizeMb} MB.`
+          : null;
+      if (reason) {
+        problem ??= reason;
+        skipped += 1;
+      } else if (!known.has(fileKey(file))) {
+        known.add(fileKey(file));
+        accepted.push(file);
+      }
+    }
+
+    setRejected(
+      problem && skipped > 1
+        ? `${problem} (${skipped - 1} more skipped)`
+        : problem,
+    );
+    if (accepted.length)
+      onFilesChange(multiple ? [...files, ...accepted] : accepted.slice(0, 1));
   };
 
   const handleDrop = (event: DragEvent<HTMLElement>) => {
+    if (!hasFilePayload(event)) return;
     event.preventDefault();
     setDragging(false);
     addFiles(event.dataTransfer.files);
@@ -75,10 +125,18 @@ const FileField = ({
 
   const dragProps = {
     onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!hasFilePayload(event)) return;
       event.preventDefault();
       if (!disabled) setDragging(true);
     },
-    onDragLeave: () => setDragging(false),
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (
+        event.relatedTarget instanceof Node &&
+        event.currentTarget.contains(event.relatedTarget)
+      )
+        return;
+      setDragging(false);
+    },
     onDrop: handleDrop,
   };
 
@@ -87,8 +145,8 @@ const FileField = ({
     : shownError
       ? "border-danger bg-surface text-danger-strong"
       : dragging
-        ? "border-brand bg-primary-50 text-brand"
-        : "border-line-strong bg-surface text-strong hover:border-neutral-400 hover:bg-surface-muted";
+        ? "border-brand bg-brand-soft text-brand"
+        : "border-line-strong bg-surface text-strong hover:border-line-hover hover:bg-surface-muted";
 
   return (
     <div className={cn("grid content-start", className)}>
@@ -112,6 +170,7 @@ const FileField = ({
             accept={accept}
             multiple={multiple}
             disabled={disabled}
+            aria-label={hasFiles ? `${label}: ${action}` : undefined}
             aria-invalid={shownError ? true : undefined}
             aria-required={required || undefined}
             aria-describedby={shownError ? errorId : hint ? hintId : undefined}
@@ -132,7 +191,7 @@ const FileField = ({
                   "flex size-11 items-center justify-center rounded-full transition-transform duration-base ease-out-expo group-hover/drop:scale-105 motion-reduce:transition-none",
                   disabled
                     ? "bg-line text-subtle"
-                    : "bg-brand text-white shadow-md shadow-brand/30",
+                    : "bg-brand text-on-brand shadow-md shadow-brand/30",
                   dragging && "scale-110",
                 )}
                 aria-hidden="true"
@@ -181,7 +240,7 @@ const FileField = ({
         <AnimatePresence initial={false}>
           {files.map((file, index) => (
             <motion.li
-              key={`${file.name}-${file.size}-${file.lastModified}`}
+              key={fileKey(file)}
               layout
               variants={slideUp}
               initial="hidden"

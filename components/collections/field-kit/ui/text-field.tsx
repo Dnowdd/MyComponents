@@ -1,10 +1,15 @@
 "use client";
 
 import {
+  type ChangeEvent,
   type HTMLInputTypeAttribute,
   type InputHTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
+  useCallback,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -55,11 +60,6 @@ export const maskCnpj = (value: string): string =>
 export const maskCep = (value: string): string =>
   group(digits(value, 8), [5, 3], ["-"]);
 
-export const maskDigits =
-  (max: number) =>
-  (value: string): string =>
-    digits(value, max);
-
 export const maskInternationalPhone = (value: string): string =>
   digits(value, 14).replace(/(\d{3})(?=\d)/g, "$1 ");
 
@@ -67,7 +67,13 @@ export const maskTime = (value: string): string =>
   group(digits(value, 4), [2, 2], [":"]);
 
 export const maskPhoneInput = (value: string): string => {
-  const raw = digits(value, 11);
+  const all = digits(value, 20);
+  // Typed overflow always starts with "(", so only pasted numbers lose the country code.
+  const international =
+    all.startsWith("55") &&
+    (all.length === 13 ||
+      (all.length === 12 && !value.trimStart().startsWith("(")));
+  const raw = (international ? all.slice(2) : all).slice(0, 11);
   if (raw.length <= 2) return raw;
   const area = `(${raw.slice(0, 2)}) `;
   if (raw.length <= 6) return `${area}${raw.slice(2)}`;
@@ -157,7 +163,6 @@ const PRESETS = {
   },
   url: {
     rules: RULES.url,
-    type: "url",
     inputMode: "url",
     autoComplete: "url",
     placeholder: "company.com",
@@ -199,6 +204,35 @@ export interface TextFieldProps extends NativeInput, FieldBaseProps {
   ref?: Ref<HTMLInputElement>;
 }
 
+const SIGNIFICANT = /[0-9A-Za-z]/;
+
+const countSignificant = (text: string): number => {
+  let count = 0;
+  for (const char of text) if (SIGNIFICANT.test(char)) count++;
+  return count;
+};
+
+const caretAfter = (text: string, significant: number): number => {
+  if (significant <= 0) return 0;
+  let count = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (SIGNIFICANT.test(text[index]) && ++count === significant)
+      return index + 1;
+  }
+  return text.length;
+};
+
+const matchesSafely = (node: HTMLInputElement, selector: string): boolean => {
+  try {
+    return node.matches(selector);
+  } catch {
+    return false;
+  }
+};
+
+const isAutofilled = (node: HTMLInputElement): boolean =>
+  matchesSafely(node, ":autofill") || matchesSafely(node, ":-webkit-autofill");
+
 const TextField = ({
   label,
   hint,
@@ -232,6 +266,8 @@ const TextField = ({
   id: explicitId,
   maxLength,
   ref,
+  onKeyDown,
+  "aria-describedby": describedByProp,
   ...inputProps
 }: TextFieldProps) => {
   const preset = presetName ? FIELD_PRESETS[presetName] : undefined;
@@ -244,23 +280,88 @@ const TextField = ({
     runRules(value, allRules, required),
     error,
     allRules.length > 0 || !!required,
+    shakeKey,
   );
   const { id, hintId, errorId, describedBy } = useFieldIds(
     explicitId,
     hint,
     validation.error,
+    describedByProp,
   );
   const localRef = useRef<HTMLInputElement>(null);
+  const pendingCaret = useRef<number | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [autofilled, setAutofilled] = useState(false);
   const isPassword = type === "password";
   const editable = !disabled && !readOnly;
   const canClear = clearable && editable && value.length > 0;
 
-  const setRefs = (node: HTMLInputElement | null) => {
-    localRef.current = node;
-    if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
+  const setRefs = useCallback(
+    (node: HTMLInputElement | null) => {
+      localRef.current = node;
+      if (node) setAutofilled(isAutofilled(node));
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+
+  const restoreCaret = () => {
+    const node = localRef.current;
+    const caret = pendingCaret.current;
+    pendingCaret.current = null;
+    if (!node || caret === null || document.activeElement !== node) return;
+    node.setSelectionRange(caret, caret);
   };
+
+  useLayoutEffect(restoreCaret);
+
+  const commitMasked = (raw: string, caretInRaw: number | null) => {
+    const apply = mask;
+    if (!apply) {
+      onValueChange?.(raw);
+      return;
+    }
+    const next = apply(raw);
+    if (caretInRaw !== null) {
+      pendingCaret.current = caretAfter(
+        next,
+        countSignificant(apply(raw.slice(0, caretInRaw))),
+      );
+    }
+    onValueChange?.(next);
+    queueMicrotask(restoreCaret);
+  };
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setAutofilled(false);
+    commitMasked(event.target.value, event.target.selectionStart);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event);
+    if (!mask || event.defaultPrevented || !editable) return;
+    const forward = event.key === "Delete";
+    if (!forward && event.key !== "Backspace") return;
+    const node = event.currentTarget;
+    const { selectionStart: start, selectionEnd: end, value: text } = node;
+    if (start === null || start !== end) return;
+    const neighbor = forward ? text[start] : text[start - 1];
+    if (neighbor === undefined || SIGNIFICANT.test(neighbor)) return;
+    let target = forward ? start : start - 1;
+    while (
+      target >= 0 &&
+      target < text.length &&
+      !SIGNIFICANT.test(text[target])
+    )
+      target += forward ? 1 : -1;
+    if (target < 0 || target >= text.length) return;
+    event.preventDefault();
+    commitMasked(text.slice(0, target) + text.slice(target + 1), target);
+  };
+
+  const keepFocus = (event: MouseEvent<HTMLButtonElement>) =>
+    event.preventDefault();
 
   const clear = () => {
     onValueChange?.("");
@@ -284,7 +385,7 @@ const TextField = ({
       readOnly={readOnly}
       shakeKey={shakeKey}
       className={className}
-      filled={value.length > 0}
+      filled={value.length > 0 || autofilled}
       leading={leadingIcon}
       prefix={prefix}
       suffix={suffix}
@@ -303,6 +404,7 @@ const TextField = ({
                 animate="visible"
                 exit="hidden"
                 className={ICON_BUTTON}
+                onMouseDown={keepFocus}
                 onClick={clear}
                 aria-label={`Clear ${label}`}
               >
@@ -323,6 +425,7 @@ const TextField = ({
             <button
               type="button"
               className={ICON_BUTTON}
+              onMouseDown={keepFocus}
               onClick={() => setRevealed((current) => !current)}
               aria-label={revealed ? "Hide password" : "Show password"}
               aria-pressed={revealed}
@@ -363,9 +466,8 @@ const TextField = ({
         id={id}
         type={isPassword && revealed ? "text" : type}
         value={value}
-        onChange={(event) =>
-          onValueChange?.(mask ? mask(event.target.value) : event.target.value)
-        }
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
         className={cn(CONTROL, !!leadingIcon && "pl-2.5", inputClassName)}
         disabled={disabled}
         readOnly={readOnly}

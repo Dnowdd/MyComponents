@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type PointerEvent, useRef } from "react";
+import { type KeyboardEvent, type MouseEvent, useRef } from "react";
 import { XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -23,6 +23,7 @@ import {
 
 interface MultiSelectFooterProps {
   count: number;
+  canClear: boolean;
   allSelected: boolean;
   onSelectAll: () => void;
   onClear: () => void;
@@ -33,6 +34,7 @@ const ACTION =
 
 const MultiSelectFooter = ({
   count,
+  canClear,
   allSelected,
   onSelectAll,
   onClear,
@@ -53,13 +55,13 @@ const MultiSelectFooter = ({
         type="button"
         className={`${ACTION} text-muted hover:enabled:bg-surface-hover hover:enabled:text-strong`}
         onClick={onClear}
-        disabled={count === 0}
+        disabled={!canClear}
       >
         Clear
       </button>
       <button
         type="button"
-        className={`${ACTION} text-brand hover:enabled:bg-primary-50`}
+        className={`${ACTION} text-brand hover:enabled:bg-brand-soft`}
         onClick={onSelectAll}
         disabled={allSelected}
       >
@@ -83,7 +85,7 @@ interface MultiSelectFieldProps<T extends OptionValue> extends FieldBaseProps {
 }
 
 const CHIP =
-  "inline-flex h-6 max-w-full items-center gap-0.5 rounded-md bg-primary-50 pl-2 text-caption font-medium text-primary-800 ring ring-primary-100 group-data-[mode=floating]/field:h-5.5";
+  "inline-flex h-6 max-w-full items-center gap-0.5 rounded-md bg-brand-soft pl-2 text-caption font-medium text-brand-ink ring ring-brand-soft-strong group-data-[mode=floating]/field:h-5.5";
 
 const MultiSelectField = <T extends OptionValue>({
   id: explicitId,
@@ -111,6 +113,7 @@ const MultiSelectField = <T extends OptionValue>({
       : (validate?.(value) ?? null),
     errorProp,
     !!validate || !!required,
+    shellProps.shakeKey,
   );
   const error = validation.error;
   const { id, hintId, errorId, describedBy } = useFieldIds(
@@ -126,6 +129,13 @@ const MultiSelectField = <T extends OptionValue>({
   const chosen = options.filter((option) => value.includes(option.value));
   const visibleChips = chosen.slice(0, maxVisible);
   const hidden = chosen.length - visibleChips.length;
+  const removable = chosen.filter((option) => !option.disabled);
+  const enabledValues = options
+    .filter((option) => !option.disabled)
+    .map((option) => option.value);
+  const lockedValues = value.filter((item) =>
+    options.some((option) => option.value === item && option.disabled),
+  );
 
   const toggleValue = (next: T) =>
     onValueChange(
@@ -153,29 +163,37 @@ const MultiSelectField = <T extends OptionValue>({
 
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
     const searching = nav.open && searchable && nav.query.length > 0;
-    if (event.key === "Backspace" && !searching && value.length > 0) {
+    const last = removable.at(-1);
+    if (event.key === "Backspace" && !searching && last) {
       event.preventDefault();
-      onValueChange(value.slice(0, -1));
+      toggleValue(last.value);
       return;
     }
     nav.handleKey(event);
   };
 
-  const handleAreaPointer = (event: PointerEvent<HTMLDivElement>) => {
+  const handleRootKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || !nav.open) return;
+    event.stopPropagation();
+    nav.hide(true);
+  };
+
+  const handleAreaClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
-    event.preventDefault();
     toggleOpen();
     triggerRef.current?.focus();
   };
 
   const activeDescendant =
     nav.open && nav.activeIndex >= 0 ? optionId(nav.activeIndex) : undefined;
-  const enabledValues = options
-    .filter((option) => !option.disabled)
-    .map((option) => option.value);
 
   return (
-    <div ref={rootRef} className={className}>
+    <div
+      ref={rootRef}
+      className={className}
+      onBlur={nav.handleBlur}
+      onKeyDown={handleRootKey}
+    >
       <FieldShell
         {...shellProps}
         id={id}
@@ -193,7 +211,7 @@ const MultiSelectField = <T extends OptionValue>({
         trailing={
           <>
             <AnimatePresence initial={false}>
-              {editable && chosen.length > 0 && (
+              {editable && removable.length > 0 && (
                 <motion.button
                   key="clear"
                   type="button"
@@ -203,7 +221,7 @@ const MultiSelectField = <T extends OptionValue>({
                   exit="hidden"
                   className={ICON_BUTTON}
                   onClick={() => {
-                    onValueChange([]);
+                    onValueChange(lockedValues);
                     triggerRef.current?.focus();
                   }}
                   aria-label={`Clear ${label}`}
@@ -243,12 +261,18 @@ const MultiSelectField = <T extends OptionValue>({
             renderOption={renderOption}
             footer={
               <MultiSelectFooter
-                count={value.length}
+                count={chosen.length}
+                canClear={removable.length > 0}
                 allSelected={enabledValues.every((item) =>
                   value.includes(item),
                 )}
-                onSelectAll={() => onValueChange(enabledValues)}
-                onClear={() => onValueChange([])}
+                onSelectAll={() =>
+                  onValueChange([
+                    ...value,
+                    ...enabledValues.filter((item) => !value.includes(item)),
+                  ])
+                }
+                onClear={() => onValueChange(lockedValues)}
               />
             }
           />
@@ -259,7 +283,11 @@ const MultiSelectField = <T extends OptionValue>({
             "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 px-3.5 py-2.5 group-data-[mode=floating]/field:pt-5.5 group-data-[mode=floating]/field:pb-2",
             editable ? "cursor-pointer" : "cursor-not-allowed",
           )}
-          onPointerDown={handleAreaPointer}
+          onMouseDown={(event) => {
+            if (!(event.target as HTMLElement).closest("button"))
+              event.preventDefault();
+          }}
+          onClick={handleAreaClick}
         >
           <AnimatePresence initial={false} mode="popLayout">
             {visibleChips.map((option) => (
@@ -274,12 +302,12 @@ const MultiSelectField = <T extends OptionValue>({
                 className={CHIP}
               >
                 <span className="truncate">{option.label}</span>
-                {editable ? (
+                {editable && !option.disabled ? (
                   <button
                     type="button"
                     tabIndex={-1}
                     onMouseDown={(event) => event.preventDefault()}
-                    className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-primary-700 transition-colors duration-fast hover:bg-primary-100 hover:text-primary-900"
+                    className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-brand-ink transition-colors duration-fast hover:bg-brand-soft-strong hover:text-strong"
                     onClick={() => toggleValue(option.value)}
                     aria-label={`Remove ${option.label}`}
                   >

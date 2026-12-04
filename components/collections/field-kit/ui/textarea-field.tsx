@@ -1,6 +1,11 @@
 "use client";
 
-import type { TextareaHTMLAttributes } from "react";
+import {
+  type CSSProperties,
+  type TextareaHTMLAttributes,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 import { cn } from "../lib/kit";
 import {
@@ -47,20 +52,35 @@ const TextareaField = ({
   showCounter = false,
   maxLength,
   id: explicitId,
+  style,
+  "aria-describedby": describedByProp,
   ...props
 }: TextareaFieldProps) => {
   const validation = useFieldValidation(
     runRules(value, rules, required),
     errorProp,
     !!rules || !!required,
+    shakeKey,
   );
   const error = validation.error;
   const { id, hintId, errorId, describedBy } = useFieldIds(
     explicitId,
     hint,
     error,
+    describedByProp,
   );
-  const rows = Math.max(minRows, Math.min(maxRows, value.split("\n").length));
+  const bounds: CSSProperties = {
+    minHeight: `calc(${minRows}lh + var(--pad-y))`,
+    maxHeight: `calc(${maxRows}lh + var(--pad-y))`,
+  };
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const node = textareaRef.current;
+    if (!node || CSS.supports("field-sizing", "content")) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight}px`;
+  }, [value, minRows, maxRows]);
 
   return (
     <FieldShell
@@ -85,11 +105,16 @@ const TextareaField = ({
       }
     >
       <textarea
+        ref={textareaRef}
         id={id}
-        rows={rows}
+        rows={minRows}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        className={cn(CONTROL, "block resize-none")}
+        className={cn(
+          CONTROL,
+          "block field-sizing-content resize-none [--pad-y:calc(var(--spacing)*7.5)]",
+        )}
+        style={{ ...bounds, ...style }}
         disabled={disabled}
         readOnly={readOnly}
         required={required}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -44,6 +45,19 @@ export type RenderOption<T extends OptionValue> = (
   state: OptionRenderState,
 ) => ReactNode;
 
+const LIST_PADDING = 4;
+
+const revealOption = (item: HTMLElement) => {
+  const container = item.offsetParent;
+  if (!(container instanceof HTMLElement)) return;
+  const top = item.offsetTop;
+  const bottom = top + item.offsetHeight;
+  if (top < container.scrollTop)
+    container.scrollTop = Math.max(0, top - LIST_PADDING);
+  else if (bottom > container.scrollTop + container.clientHeight)
+    container.scrollTop = bottom + LIST_PADDING - container.clientHeight;
+};
+
 interface SelectOptionListProps<T extends OptionValue> {
   listId: string;
   label: string;
@@ -73,19 +87,18 @@ const SelectOptionList = <T extends OptionValue>({
 }: SelectOptionListProps<T>) => {
   const groupId = useId();
   const listRef = useRef<HTMLUListElement>(null);
+  const byPointer = useRef(false);
 
   useEffect(() => {
-    listRef.current
-      ?.querySelector(`[data-index="${activeIndex}"]`)
-      ?.scrollIntoView?.({ block: "nearest" });
-  }, [activeIndex]);
-
-  if (options.length === 0)
-    return (
-      <p className="px-3 py-6 text-center text-sm text-muted" role="status">
-        {emptyMessage}
-      </p>
+    if (byPointer.current) {
+      byPointer.current = false;
+      return;
+    }
+    const item = listRef.current?.querySelector<HTMLElement>(
+      `[data-index="${activeIndex}"]`,
     );
+    if (item) revealOption(item);
+  }, [activeIndex]);
 
   return (
     <LayoutGroup id={groupId}>
@@ -95,7 +108,8 @@ const SelectOptionList = <T extends OptionValue>({
         role="listbox"
         aria-label={label}
         aria-multiselectable={multiple || undefined}
-        className="max-h-64 overflow-y-auto overscroll-contain p-1"
+        hidden={options.length === 0}
+        className="relative max-h-64 overflow-y-auto overscroll-contain p-1"
         onMouseDown={(event) => event.preventDefault()}
       >
         {options.map((option, index) => {
@@ -109,7 +123,11 @@ const SelectOptionList = <T extends OptionValue>({
               data-index={index}
               aria-selected={selected}
               aria-disabled={option.disabled || undefined}
-              onMouseMove={() => !isActive && onActivate(index)}
+              onMouseMove={() => {
+                if (isActive || option.disabled) return;
+                byPointer.current = true;
+                onActivate(index);
+              }}
               onClick={() => !option.disabled && onPick(option)}
               className={cn(
                 "relative flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm",
@@ -130,7 +148,7 @@ const SelectOptionList = <T extends OptionValue>({
                   className={cn(
                     "relative flex size-4 shrink-0 items-center justify-center rounded-xs border transition-colors duration-fast",
                     selected
-                      ? "border-brand bg-brand text-white"
+                      ? "border-brand bg-brand text-on-brand"
                       : "border-line-strong bg-surface",
                   )}
                   aria-hidden="true"
@@ -192,6 +210,11 @@ const SelectOptionList = <T extends OptionValue>({
           );
         })}
       </ul>
+      {options.length === 0 && (
+        <p className="px-3 py-6 text-center text-sm text-muted" role="status">
+          {emptyMessage}
+        </p>
+      )}
     </LayoutGroup>
   );
 };
@@ -211,6 +234,8 @@ export const normalize = (text: string): string =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+
+const TYPEAHEAD_RESET = 500;
 
 const nextEnabled = <T extends OptionValue>(
   options: SelectFieldOption<T>[],
@@ -245,6 +270,7 @@ const useSelectNavigation = <T extends OptionValue>({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
+  const typed = useRef({ text: "", at: 0 });
 
   const visible =
     searchable && query
@@ -274,15 +300,20 @@ const useSelectNavigation = <T extends OptionValue>({
     setActiveIndex(nextEnabled(filtered, -1, 1));
   };
 
-  const typeahead = (char: string) => {
-    const start = activeIndex;
-    for (let step = 1; step <= visible.length; step += 1) {
-      const index = (start + step) % visible.length;
+  const typeahead = (char: string, at: number) => {
+    const text =
+      at - typed.current.at > TYPEAHEAD_RESET
+        ? char
+        : typed.current.text + char;
+    typed.current = { text, at };
+    const cycling = text.length > 1 && [...text].every((c) => c === text[0]);
+    const needle = normalize(cycling ? text[0] : text);
+    const from = text.length === 1 || cycling ? activeIndex : activeIndex - 1;
+    const size = visible.length;
+    for (let step = 1; step <= size; step += 1) {
+      const index = (((from + step) % size) + size) % size;
       const option = visible[index];
-      if (
-        !option.disabled &&
-        normalize(option.label).startsWith(normalize(char))
-      ) {
+      if (!option.disabled && normalize(option.label).startsWith(needle)) {
         setActiveIndex(index);
         return;
       }
@@ -303,14 +334,12 @@ const useSelectNavigation = <T extends OptionValue>({
       event.preventDefault();
       event.stopPropagation();
       hide(true);
-    } else if (key === "Tab") {
-      hide(false);
     } else if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
       setActiveIndex(
         nextEnabled(visible, activeIndex, key === "ArrowDown" ? 1 : -1),
       );
-    } else if (key === "Home" || key === "End") {
+    } else if ((key === "Home" || key === "End") && (!searchable || !query)) {
       event.preventDefault();
       setActiveIndex(
         key === "Home"
@@ -321,9 +350,20 @@ const useSelectNavigation = <T extends OptionValue>({
       event.preventDefault();
       const option = visible[activeIndex];
       if (option && !option.disabled) pick(option);
-    } else if (!searchable && key.length === 1 && /\S/.test(key)) {
-      typeahead(key);
+    } else if (
+      !searchable &&
+      key.length === 1 &&
+      /\S/.test(key) &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      typeahead(key, event.timeStamp);
     }
+  };
+
+  const handleBlur = (event: FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) hide(false);
   };
 
   return {
@@ -337,6 +377,7 @@ const useSelectNavigation = <T extends OptionValue>({
     search,
     setActiveIndex,
     handleKey,
+    handleBlur,
   };
 };
 
@@ -378,10 +419,8 @@ export const SelectChevron = ({
       "flex size-8 items-center justify-center text-muted",
       interactive && "cursor-pointer",
     )}
-    onPointerDown={(event) => {
-      event.preventDefault();
-      onToggle();
-    }}
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={onToggle}
     aria-hidden="true"
   >
     <ChevronDownIcon size={18} />
@@ -480,8 +519,6 @@ const SelectField = <T extends OptionValue>({
 }: SelectFieldProps<T>) => {
   const isEmpty = (candidate: T | null) =>
     candidate === null ||
-    candidate === "" ||
-    candidate === "all" ||
     (emptyValue !== undefined && candidate === emptyValue);
   const emptyOption = options.find((option) => isEmpty(option.value));
   const choices = options.filter((option) => !isEmpty(option.value));
@@ -491,6 +528,7 @@ const SelectField = <T extends OptionValue>({
     required && isEmpty(value) ? REQUIRED_MESSAGE : (validate?.(value) ?? null),
     errorProp,
     !!validate || !!required,
+    shellProps.shakeKey,
   );
   const error = validation.error;
   const { id, hintId, errorId, describedBy } = useFieldIds(
@@ -528,7 +566,7 @@ const SelectField = <T extends OptionValue>({
     nav.open && nav.activeIndex >= 0 ? optionId(nav.activeIndex) : undefined;
 
   return (
-    <div ref={rootRef} className={shellProps.className}>
+    <div ref={rootRef} className={shellProps.className} onBlur={nav.handleBlur}>
       <FieldShell
         {...shellProps}
         className={undefined}

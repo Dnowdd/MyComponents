@@ -45,9 +45,12 @@ export const validateCEP = (cep?: string | null): boolean =>
 
 export const validateUrl = (url?: string | null): boolean => {
   if (!url) return false;
+  const trimmed = url.trim();
   try {
-    new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
-    return true;
+    const { hostname } = new URL(
+      /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`,
+    );
+    return /^[^\s.]+(\.[^\s.]+)+$/.test(hostname);
   } catch {
     return false;
   }
@@ -102,13 +105,7 @@ export type FieldRule =
 export type FieldRules = FieldRule | FieldRule[];
 
 export const PATTERNS = {
-  cpf: /^\d{3}\.\d{3}\.\d{3}-\d{2}$/,
-  cnpj: /^[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}$/,
-  cep: /^\d{5}-\d{3}$/,
-  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   time: /^([01]\d|2[0-3]):[0-5]\d$/,
-  phoneBr: /^\(\d{2}\) (?:\d \d{4}|\d{4})-\d{4}$/,
-  url: /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i,
   onlyLetters: /^[\p{L}\s'-]+$/u,
   onlyDigits: /^\d+$/,
 } as const;
@@ -126,7 +123,7 @@ export const RULES = {
   phoneBr: check(validatePhone, "Incomplete phone number."),
   url: check(validateUrl, "Invalid address."),
   time: {
-    pattern: /^([01]\d|2[0-3]):[0-5]\d$/,
+    pattern: PATTERNS.time,
     message: "Use a time between 00:00 and 23:59.",
   },
   onlyLetters: { pattern: PATTERNS.onlyLetters, message: "Use letters only." },
@@ -184,13 +181,20 @@ const useFieldValidation = (
   message: string | null,
   external: string | null | undefined,
   checked: boolean,
+  shakeKey = 0,
 ) => {
   const [touched, setTouched] = useState(false);
-  const error = external ?? (touched ? message : null);
+  const [lastShakeKey, setLastShakeKey] = useState(shakeKey);
+  if (shakeKey !== lastShakeKey) {
+    setLastShakeKey(shakeKey);
+    if (shakeKey === 0) setTouched(false);
+  }
+  const revealed = touched || shakeKey > 0;
+  const error = external ?? (revealed ? message : null);
 
   return {
     error,
-    valid: checked && touched && !message,
+    valid: checked && revealed && !message,
     touch: () => setTouched(true),
   };
 };
@@ -251,11 +255,16 @@ const FieldMessage = ({
   errorId,
   counter,
 }: FieldMessageProps) => {
-  if (!hint && !error && !counter) return null;
+  const visible = !!hint || !!error || !!counter;
 
   return (
-    <div className="mt-1.5 flex min-h-4 items-start justify-between gap-3 text-caption">
-      <div className="relative min-w-0 flex-1">
+    <div
+      className={cn(
+        "flex items-start justify-between gap-3 text-caption",
+        visible && "mt-1.5 min-h-4",
+      )}
+    >
+      <div className="relative min-w-0 flex-1" aria-live="polite">
         <AnimatePresence initial={false} mode="popLayout">
           {error ? (
             <motion.p
@@ -407,14 +416,14 @@ const Tooltip = ({ content, children, align = "center" }: TooltipProps) => {
             variants={bubble}
             style={{ ...place, originY: 1, originX: end ? 1 : 0.5 }}
             className={cn(
-              "pointer-events-none invisible fixed z-1200 -translate-y-full w-max max-w-64 rounded-lg bg-neutral-800 px-3 py-2 text-left text-caption font-normal whitespace-normal text-neutral-50 shadow-lg shadow-neutral-900/20 ring ring-white/8",
+              "pointer-events-none invisible fixed z-1200 -translate-y-full w-max max-w-64 rounded-lg bg-tooltip px-3 py-2 text-left text-caption font-normal whitespace-normal text-tooltip-ink shadow-lg shadow-black/20 ring ring-white/8",
               !end && "-translate-x-1/2",
             )}
           >
             {content}
             <span
               className={cn(
-                "absolute -bottom-1 size-2 rotate-45 rounded-xs bg-neutral-800",
+                "absolute -bottom-1 size-2 rotate-45 rounded-xs bg-tooltip",
                 end ? "right-3.5" : "left-1/2 -translate-x-1/2",
               )}
               aria-hidden="true"
@@ -468,14 +477,16 @@ export const useFieldIds = (
   explicitId: string | undefined,
   hint: ReactNode,
   error: string | null | undefined,
+  extraDescribedBy?: string,
 ) => {
   const generated = useId();
   const id = explicitId ?? generated;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy =
-    [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ") ||
-    undefined;
+    [error ? errorId : hint ? hintId : null, extraDescribedBy]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return { id, hintId, errorId, describedBy };
 };
 
@@ -491,7 +502,7 @@ const frameTone = (
     return "border-success bg-surface focus-within:shadow-focus-success";
   if (readOnly)
     return "border-line bg-surface-muted shadow-none focus-within:border-line-strong";
-  return "border-line-strong bg-surface hover:border-neutral-400 focus-within:border-brand focus-within:shadow-focus";
+  return "border-line-strong bg-surface hover:border-line-hover focus-within:border-brand focus-within:shadow-focus";
 };
 
 const RequiredStar = () => (

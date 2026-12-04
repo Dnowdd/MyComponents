@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { cn } from "../lib/kit";
 import { MONTH_NAMES } from "./calendar";
@@ -15,7 +15,11 @@ interface MonthYearFieldProps extends Pick<
   value: string;
   onChange: (value: string) => void;
   emptyLabel?: string;
-  fillMonth?: string;
+}
+
+interface YearDraft {
+  year: string;
+  emitted: string;
 }
 
 const YEARS_BACK = 5;
@@ -37,8 +41,7 @@ const MonthYearField = ({
   label,
   value,
   onChange,
-  emptyLabel = "Any month",
-  fillMonth = "01",
+  emptyLabel = "Select month",
   className,
   ...field
 }: MonthYearFieldProps) => {
@@ -47,8 +50,16 @@ const MonthYearField = ({
     readYear,
     () => null,
   );
+  const [draft, setDraft] = useState<YearDraft | null>(null);
   const valid = MONTH_PATTERN.test(value);
-  const [year, month] = valid ? value.split("-") : ["", ""];
+  const [validYear, month] = valid ? value.split("-") : ["", ""];
+  const year = validYear || (draft?.emitted === value ? draft.year : "");
+
+  const emit = (nextYear: string, nextMonth: string) => {
+    const next = nextYear && nextMonth ? `${nextYear}-${nextMonth}` : "";
+    setDraft({ year: nextYear, emitted: next });
+    if (next !== value) onChange(next);
+  };
 
   const months: SelectFieldOption[] = [
     { value: "", label: emptyLabel },
@@ -58,9 +69,9 @@ const MonthYearField = ({
     })),
   ];
 
-  const anchor = currentYear ?? (valid ? Number(year) : null);
+  const anchor = currentYear ?? (year ? Number(year) : null);
   const years: SelectFieldOption[] = (
-    anchor === null ? [] : yearRange(anchor, valid ? Number(year) : null)
+    anchor === null ? [] : yearRange(anchor, year ? Number(year) : null)
   ).map((option) => ({ value: String(option), label: String(option) }));
 
   return (
@@ -75,13 +86,10 @@ const MonthYearField = ({
         label={label}
         options={months}
         value={month}
+        emptyValue=""
         searchable
         onValueChange={(next) =>
-          onChange(
-            next && (year || currentYear)
-              ? `${year || currentYear}-${next}`
-              : "",
-          )
+          emit(year || (currentYear ? String(currentYear) : ""), next ?? "")
         }
       />
       <SelectField
@@ -90,9 +98,7 @@ const MonthYearField = ({
         placeholder="Year"
         options={years}
         value={year || null}
-        onValueChange={(next) =>
-          onChange(next ? `${next}-${month || fillMonth}` : "")
-        }
+        onValueChange={(next) => emit(next ?? "", month)}
       />
     </div>
   );

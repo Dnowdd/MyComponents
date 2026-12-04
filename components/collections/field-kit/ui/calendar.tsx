@@ -7,6 +7,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ChevronDownIcon,
@@ -157,6 +158,7 @@ interface PickerItem {
   fullLabel: string;
   active: boolean;
   current: boolean;
+  disabled?: boolean;
 }
 
 interface CalendarPickerProps {
@@ -172,12 +174,13 @@ const CalendarPicker = ({ items, onPick }: CalendarPickerProps) => (
         type="button"
         aria-label={item.fullLabel}
         aria-pressed={item.active}
+        disabled={item.disabled}
         onClick={() => onPick(item.key)}
         className={cn(
-          "h-12 cursor-pointer rounded-md text-sm capitalize transition-[background-color,color,transform] duration-fast outline-none focus-visible:shadow-focus active:scale-95 motion-reduce:transition-none",
+          "h-12 cursor-pointer rounded-md text-sm capitalize transition-[background-color,color,transform] duration-fast outline-none focus-visible:shadow-focus active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none",
           item.active
-            ? "bg-brand font-semibold text-white shadow-sm shadow-brand/30"
-            : "text-body hover:bg-surface-hover hover:text-strong",
+            ? "bg-brand font-semibold text-on-brand shadow-sm shadow-brand/30"
+            : "text-body hover:enabled:bg-surface-hover hover:enabled:text-strong",
           item.current && !item.active && "font-semibold text-brand",
         )}
       >
@@ -192,9 +195,10 @@ interface CalendarDaysProps {
   month: CalendarMonth;
   focused: Date;
   selected: Date | null;
-  today: Date;
+  today: Date | null;
   min?: string;
   max?: string;
+  labelledBy?: string;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPick: (date: Date) => void;
 }
@@ -207,6 +211,7 @@ const CalendarDays = ({
   today,
   min,
   max,
+  labelledBy,
   onKeyDown,
   onPick,
 }: CalendarDaysProps) => {
@@ -216,7 +221,13 @@ const CalendarDays = ({
   );
 
   return (
-    <div ref={ref} role="grid" onKeyDown={onKeyDown} className="grid gap-1">
+    <div
+      ref={ref}
+      role="grid"
+      aria-labelledby={labelledBy}
+      onKeyDown={onKeyDown}
+      className="grid gap-1"
+    >
       <div role="row" className="grid grid-cols-7">
         {WEEKDAYS.map((day, index) => (
           <span
@@ -260,7 +271,7 @@ const CalendarDays = ({
                   className={cn(
                     "relative inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-sm tabular-nums transition-[color,transform] duration-fast outline-none focus-visible:shadow-focus active:scale-90 disabled:cursor-not-allowed disabled:text-subtle disabled:line-through disabled:opacity-50 motion-reduce:transition-none",
                     isSelected
-                      ? "font-semibold text-white"
+                      ? "font-semibold text-on-brand"
                       : inMonth
                         ? "text-body hover:enabled:bg-surface-hover hover:enabled:text-strong"
                         : "text-subtle hover:enabled:bg-surface-hover",
@@ -293,6 +304,7 @@ const CalendarDays = ({
 };
 
 type CalendarView = "days" | "months" | "years";
+type FocusTarget = "grid" | "picker";
 
 interface CalendarProps {
   value: string;
@@ -311,7 +323,7 @@ const slide = {
 };
 
 const NAV_BUTTON =
-  "inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-[background-color,color,transform] duration-fast hover:bg-surface-hover hover:text-strong focus-visible:shadow-focus focus-visible:outline-none active:scale-95 motion-reduce:transition-none";
+  "inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-[background-color,color,transform] duration-fast hover:bg-surface-hover hover:text-strong focus-visible:shadow-focus focus-visible:outline-none active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted aria-disabled:active:scale-100 motion-reduce:transition-none";
 
 const KEY_STEPS: Record<string, (date: Date) => Date> = {
   ArrowLeft: (date) => addDays(date, -1),
@@ -324,24 +336,55 @@ const KEY_STEPS: Record<string, (date: Date) => Date> = {
   PageDown: (date) => addMonths(date, 1),
 };
 
-const Calendar = ({
+const overlapsRange = (
+  start: Date,
+  end: Date,
+  min: string | undefined,
+  max: string | undefined,
+): boolean =>
+  (!min || toIsoDate(end) >= min) && (!max || toIsoDate(start) <= max);
+
+const yearOverlapsRange = (
+  year: number,
+  min: string | undefined,
+  max: string | undefined,
+  span = 1,
+): boolean =>
+  overlapsRange(
+    new Date(year, 0, 1),
+    new Date(year + span - 1, 11, 31),
+    min,
+    max,
+  );
+
+const subscribeNever = () => () => {};
+const readToday = () => toIsoDate(new Date());
+
+export const useToday = (): string | null =>
+  useSyncExternalStore(subscribeNever, readToday, () => null);
+
+interface CalendarBodyProps extends Omit<CalendarProps, "className"> {
+  initial: Date;
+  today: Date | null;
+}
+
+const CalendarBody = ({
   value,
   onSelect,
   min,
   max,
   autoFocus = false,
-  className,
-}: CalendarProps) => {
+  initial,
+  today,
+}: CalendarBodyProps) => {
   const id = useId();
-  const [today] = useState(() => new Date());
+  const titleId = `${id}-title`;
   const selected = parseIsoDate(value);
-  const [focused, setFocused] = useState<Date>(() =>
-    clampDate(selected ?? today, min, max),
-  );
+  const [focused, setFocused] = useState<Date>(initial);
   const [view, setView] = useState<CalendarView>("days");
   const [direction, setDirection] = useState(0);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef(autoFocus);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<FocusTarget | null>(autoFocus ? "grid" : null);
 
   const visible = monthOf(focused);
   const yearPageStart =
@@ -349,25 +392,59 @@ const Calendar = ({
 
   useEffect(() => {
     if (!pendingFocus.current) return;
-    pendingFocus.current = false;
-    gridRef.current
-      ?.querySelector<HTMLButtonElement>('[data-focused="true"]')
-      ?.focus();
+    const selector =
+      pendingFocus.current === "grid"
+        ? '[data-focused="true"]'
+        : 'button[aria-pressed="true"]';
+    const target = bodyRef.current?.querySelector<HTMLButtonElement>(selector);
+    if (!target || target.disabled) return;
+    pendingFocus.current = null;
+    target.focus();
   });
 
-  const moveTo = (requested: Date, focus: boolean) => {
-    const next = focus ? clampDate(requested, min, max) : requested;
+  const moveTo = (
+    requested: Date,
+    focus: FocusTarget | null,
+    nextView?: CalendarView,
+  ) => {
+    const next = clampDate(requested, min, max);
     const before = visible.year * 12 + visible.month;
     const after = next.getFullYear() * 12 + next.getMonth();
     if (after !== before) setDirection(after > before ? 1 : -1);
     pendingFocus.current = focus;
     setFocused(next);
+    if (nextView) setView(nextView);
+  };
+
+  const stepBounds = (amount: number): [Date, Date] => {
+    if (view === "days") {
+      const target = shiftMonth(visible, amount);
+      return [
+        new Date(target.year, target.month, 1),
+        new Date(target.year, target.month + 1, 0),
+      ];
+    }
+    if (view === "months") {
+      const year = visible.year + amount;
+      return [new Date(year, 0, 1), new Date(year, 11, 31)];
+    }
+    const start = yearPageStart + amount * YEARS_PER_PAGE;
+    return [
+      new Date(start, 0, 1),
+      new Date(start + YEARS_PER_PAGE - 1, 11, 31),
+    ];
+  };
+
+  const canStep = (amount: number): boolean => {
+    const [start, end] = stepBounds(amount);
+    return overlapsRange(start, end, min, max);
   };
 
   const step = (amount: number) => {
-    if (view === "days") moveTo(addMonths(focused, amount), false);
-    else if (view === "months") moveTo(addMonths(focused, amount * 12), false);
-    else moveTo(addMonths(focused, amount * 12 * YEARS_PER_PAGE), false);
+    if (!canStep(amount)) return;
+    const months =
+      view === "days" ? 1 : view === "months" ? 12 : 12 * YEARS_PER_PAGE;
+    moveTo(addMonths(focused, amount * months), null);
   };
 
   const handleGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -378,18 +455,23 @@ const Calendar = ({
       event.shiftKey && event.key.startsWith("Page")
         ? addMonths(focused, event.key === "PageUp" ? -12 : 12)
         : move(focused);
-    moveTo(next, true);
+    moveTo(next, "grid");
   };
 
   const pickMonth = (month: number) => {
-    const next = new Date(visible.year, month, 1);
-    moveTo(next, false);
-    setView("days");
+    const day = Math.min(
+      focused.getDate(),
+      new Date(visible.year, month + 1, 0).getDate(),
+    );
+    moveTo(new Date(visible.year, month, day), "grid", "days");
   };
 
   const pickYear = (year: number) => {
-    moveTo(new Date(year, visible.month, 1), false);
-    setView("months");
+    const day = Math.min(
+      focused.getDate(),
+      new Date(year, visible.month + 1, 0).getDate(),
+    );
+    moveTo(new Date(year, visible.month, day), "picker", "months");
   };
 
   const title =
@@ -402,22 +484,29 @@ const Calendar = ({
   const stepLabel =
     view === "days" ? "month" : view === "months" ? "year" : "years";
 
+  const previousBlocked = !canStep(-1);
+  const nextBlocked = !canStep(1);
+
   return (
-    <div className={cn("w-full select-none sm:w-72", className)}>
+    <>
       <div className="mb-2 flex items-center justify-between gap-1">
         <button
           type="button"
           className={NAV_BUTTON}
           onClick={() => step(-1)}
+          aria-disabled={previousBlocked || undefined}
           aria-label={`Previous ${stepLabel}`}
         >
           <ChevronLeftIcon size={18} aria-hidden="true" />
         </button>
         <button
+          id={titleId}
           type="button"
-          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-sm font-semibold text-strong capitalize transition-colors duration-fast hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-default disabled:hover:bg-transparent"
-          onClick={() => setView(view === "days" ? "months" : "years")}
-          disabled={view === "years"}
+          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-sm font-semibold text-strong capitalize transition-colors duration-fast hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+          onClick={() => {
+            if (view !== "years") setView(view === "days" ? "months" : "years");
+          }}
+          aria-disabled={view === "years" || undefined}
           aria-live="polite"
         >
           {title}
@@ -433,13 +522,14 @@ const Calendar = ({
           type="button"
           className={NAV_BUTTON}
           onClick={() => step(1)}
+          aria-disabled={nextBlocked || undefined}
           aria-label={`Next ${stepLabel}`}
         >
           <ChevronRightIcon size={18} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="relative overflow-hidden">
+      <div ref={bodyRef} className="relative overflow-hidden">
         <LayoutGroup id={id}>
           <motion.div
             key={
@@ -454,13 +544,13 @@ const Calendar = ({
           >
             {view === "days" ? (
               <CalendarDays
-                ref={gridRef}
                 month={visible}
                 focused={focused}
                 selected={selected}
                 today={today}
                 min={min}
                 max={max}
+                labelledBy={titleId}
                 onKeyDown={handleGridKey}
                 onPick={(date) => {
                   setFocused(date);
@@ -477,8 +567,15 @@ const Calendar = ({
                         fullLabel: `${name} ${visible.year}`,
                         active: index === visible.month,
                         current:
+                          !!today &&
                           index === today.getMonth() &&
                           visible.year === today.getFullYear(),
+                        disabled: !overlapsRange(
+                          new Date(visible.year, index, 1),
+                          new Date(visible.year, index + 1, 0),
+                          min,
+                          max,
+                        ),
                       }))
                     : Array.from({ length: YEARS_PER_PAGE }, (_, index) => {
                         const year = yearPageStart + index;
@@ -487,7 +584,8 @@ const Calendar = ({
                           label: String(year),
                           fullLabel: String(year),
                           active: year === visible.year,
-                          current: year === today.getFullYear(),
+                          current: !!today && year === today.getFullYear(),
+                          disabled: !yearOverlapsRange(year, min, max),
                         };
                       })
                 }
@@ -497,6 +595,27 @@ const Calendar = ({
           </motion.div>
         </LayoutGroup>
       </div>
+    </>
+  );
+};
+
+const Calendar = ({ className, ...props }: CalendarProps) => {
+  const todayIso = useToday();
+  const today = todayIso ? parseIsoDate(todayIso) : null;
+  const anchor = parseIsoDate(props.value) ?? today;
+  const classes = cn("w-full select-none sm:w-72", className);
+
+  if (!anchor) {
+    return <div className={cn(classes, "min-h-78")} aria-hidden="true" />;
+  }
+
+  return (
+    <div className={classes}>
+      <CalendarBody
+        {...props}
+        initial={clampDate(anchor, props.min, props.max)}
+        today={today}
+      />
     </div>
   );
 };

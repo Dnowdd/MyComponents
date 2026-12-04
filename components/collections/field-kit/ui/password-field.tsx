@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { CheckIcon } from "lucide-react";
 import { motion } from "motion/react";
 
@@ -32,7 +33,7 @@ export const passwordError = (value: string): string | null =>
     ? null
     : "The password does not meet the requirements.";
 
-type PasswordFieldProps = Omit<TextFieldProps, "type"> & {
+type PasswordFieldProps = Omit<TextFieldProps, "type" | "preset"> & {
   showRules?: boolean;
 };
 
@@ -46,13 +47,13 @@ const STRENGTH: Record<
   strong: { label: "Strong", bars: 3, tone: "bg-success" },
 };
 
-const PasswordRules = ({ value }: { value: string }) => {
+const PasswordRules = ({ value, id }: { value: string; id: string }) => {
   const strength = STRENGTH[passwordStrength(value)];
 
   return (
     <div className="grid gap-2 pt-0.5">
-      <div className="flex items-center gap-2" aria-hidden={!strength.label}>
-        <div className="grid flex-1 grid-cols-3 gap-1">
+      <div className="flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-3 gap-1" aria-hidden="true">
           {[1, 2, 3].map((bar) => (
             <span
               key={bar}
@@ -75,7 +76,7 @@ const PasswordRules = ({ value }: { value: string }) => {
           {strength.label}
         </span>
       </div>
-      <ul className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
+      <ul id={id} className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
         {PASSWORD_RULES.map((rule) => {
           const passed = rule.test(value);
           return (
@@ -115,16 +116,29 @@ const PasswordRules = ({ value }: { value: string }) => {
 const PasswordField = ({
   showRules = false,
   className,
+  "aria-describedby": describedBy,
   ...props
-}: PasswordFieldProps) => (
-  <div className={cn("grid content-start gap-2", className)}>
-    <TextField {...props} type="password" />
-    {showRules && (
-      <div className="text-caption">
-        <PasswordRules value={props.value} />
-      </div>
-    )}
-  </div>
-);
+}: PasswordFieldProps) => {
+  const rulesId = useId();
+
+  return (
+    <div className={cn("grid content-start gap-2", className)}>
+      <TextField
+        {...props}
+        type="password"
+        aria-describedby={
+          showRules
+            ? [describedBy, rulesId].filter(Boolean).join(" ")
+            : describedBy
+        }
+      />
+      {showRules && (
+        <div className="text-caption">
+          <PasswordRules value={props.value} id={rulesId} />
+        </div>
+      )}
+    </div>
+  );
+};
 
 export { PasswordField };

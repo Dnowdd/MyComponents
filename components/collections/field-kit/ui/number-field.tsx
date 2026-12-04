@@ -13,7 +13,13 @@ import { TextField, type TextFieldProps } from "./text-field";
 
 interface NumberFieldProps extends Omit<
   TextFieldProps,
-  "value" | "onValueChange" | "mask" | "type" | "inputMode" | "trailing"
+  | "value"
+  | "onValueChange"
+  | "mask"
+  | "preset"
+  | "type"
+  | "inputMode"
+  | "trailing"
 > {
   value: number | null;
   onValueChange: (value: number | null) => void;
@@ -35,13 +41,31 @@ const display = (value: number | null): string =>
 
 export const sanitizeNumber = (text: string, decimals: number): string => {
   const negative = text.trim().startsWith("-") ? "-" : "";
-  const [whole = "", ...rest] = text
-    .replace(/[^\d,.]/g, "")
-    .replace(".", ",")
-    .split(",");
-  const digits = whole.replace(/\D/g, "");
-  if (decimals === 0 || rest.length === 0) return negative + digits;
-  return `${negative}${digits},${rest.join("").replace(/\D/g, "").slice(0, decimals)}`;
+  const cleaned = text.replace(/[^\d,.]/g, "");
+  const commas = cleaned.split(",").length - 1;
+  const dots = cleaned.split(".").length - 1;
+  const separator =
+    commas > 0 && dots > 0
+      ? Math.max(cleaned.lastIndexOf(","), cleaned.lastIndexOf("."))
+      : commas > 0
+        ? cleaned.lastIndexOf(",")
+        : dots === 1
+          ? cleaned.indexOf(".")
+          : -1;
+  const whole = (
+    separator >= 0 ? cleaned.slice(0, separator) : cleaned
+  ).replace(/\D/g, "");
+  if (decimals === 0 || separator < 0) return negative + whole;
+  const fraction = cleaned
+    .slice(separator + 1)
+    .replace(/\D/g, "")
+    .slice(0, decimals);
+  return `${negative}${whole},${fraction}`;
+};
+
+const parse = (text: string): number | null => {
+  const parsed = Number(text.replace(",", "."));
+  return /\d/.test(text) && Number.isFinite(parsed) ? parsed : null;
 };
 
 const NumberField = ({
@@ -54,19 +78,29 @@ const NumberField = ({
   label,
   disabled,
   readOnly,
+  onBlur,
+  onKeyDown,
   ...props
 }: NumberFieldProps) => {
   const editable = !disabled && !readOnly;
   const [draft, setDraft] = useState<string | null>(null);
 
-  const bump = (direction: 1 | -1) => {
+  const commit = (next: number | null) => {
     setDraft(null);
-    onValueChange(
-      round(clamp((value ?? 0) + direction * step, min, max), decimals),
-    );
+    const settled =
+      next === null ? null : round(clamp(next, min, max), decimals);
+    if (settled !== value) onValueChange(settled);
+  };
+
+  const bump = (direction: 1 | -1) => {
+    const base = draft === null ? value : parse(draft);
+    commit((base ?? 0) + direction * step);
   };
 
   const handleKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event);
+    if (!editable || event.defaultPrevented) return;
+    if (event.key === "Enter" && draft !== null) commit(parse(draft));
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     bump(event.key === "ArrowUp" ? 1 : -1);
@@ -86,15 +120,13 @@ const NumberField = ({
       value={draft ?? display(value)}
       onValueChange={(next) => {
         const clean = sanitizeNumber(next, decimals);
-        setDraft(decimals > 0 ? clean : null);
-        const parsed = Number(clean.replace(",", "."));
-        onValueChange(
-          clean && clean !== "-" && Number.isFinite(parsed)
-            ? round(clamp(parsed, min, max), decimals)
-            : null,
-        );
+        setDraft(clean);
+        onValueChange(parse(clean));
       }}
-      onBlur={() => setDraft(null)}
+      onBlur={(event) => {
+        if (draft !== null) commit(parse(draft));
+        onBlur?.(event);
+      }}
       onKeyDown={handleKey}
       inputClassName="tabular-nums"
       trailing={
@@ -104,6 +136,7 @@ const NumberField = ({
               type="button"
               tabIndex={-1}
               className={ICON_BUTTON}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => bump(-1)}
               disabled={min !== undefined && (value ?? 0) <= min}
               aria-label={`Decrease ${label}`}
@@ -114,6 +147,7 @@ const NumberField = ({
               type="button"
               tabIndex={-1}
               className={ICON_BUTTON}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => bump(1)}
               disabled={max !== undefined && (value ?? 0) >= max}
               aria-label={`Increase ${label}`}
@@ -129,8 +163,15 @@ const NumberField = ({
 
 const DECIMAL_SIZE = 2;
 
+const MAX_DIGITS = 15;
+
 export const centsToAmount = (digits: string): string => {
-  const cents = digits.replace(/\D/g, "").padStart(DECIMAL_SIZE + 1, "0");
+  const significant = digits
+    .replace(/\D/g, "")
+    .replace(/^0+/, "")
+    .slice(0, MAX_DIGITS);
+  if (!significant) return "";
+  const cents = significant.padStart(DECIMAL_SIZE + 1, "0");
   const split = cents.length - DECIMAL_SIZE;
   return `${cents.slice(0, split)}.${cents.slice(split)}`;
 };
@@ -155,7 +196,13 @@ export const parsePastedAmount = (text: string): string | null => {
 
 interface MoneyFieldProps extends Omit<
   TextFieldProps,
-  "value" | "onValueChange" | "mask" | "prefix" | "type" | "inputMode"
+  | "value"
+  | "onValueChange"
+  | "mask"
+  | "preset"
+  | "prefix"
+  | "type"
+  | "inputMode"
 > {
   value: string;
   onValueChange: (amount: string) => void;
@@ -171,8 +218,15 @@ export const formatAmount = (amount: string): string => {
   return amount && Number.isFinite(number) ? formatter.format(number) : "";
 };
 
-const MoneyField = ({ value, onValueChange, ...props }: MoneyFieldProps) => {
+const MoneyField = ({
+  value,
+  onValueChange,
+  onPaste,
+  ...props
+}: MoneyFieldProps) => {
   const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    onPaste?.(event);
+    if (event.defaultPrevented) return;
     const amount = parsePastedAmount(event.clipboardData.getData("text"));
     if (amount === null) return;
     event.preventDefault();
@@ -185,9 +239,7 @@ const MoneyField = ({ value, onValueChange, ...props }: MoneyFieldProps) => {
       prefix="R$"
       inputMode="decimal"
       value={formatAmount(value)}
-      onValueChange={(next) =>
-        onValueChange(next.replace(/\D/g, "") ? centsToAmount(next) : "")
-      }
+      onValueChange={(next) => onValueChange(centsToAmount(next))}
       onPaste={handlePaste}
       inputClassName="tabular-nums"
     />

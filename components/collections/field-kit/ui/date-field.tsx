@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { CalendarDaysIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -10,7 +10,7 @@ import {
   displayToIso,
   isoToDisplay,
   maskDateInput,
-  toIsoDate,
+  useToday,
 } from "./calendar";
 import {
   CONTROL,
@@ -32,7 +32,7 @@ interface DateFieldProps extends FieldBaseProps {
 }
 
 const FOOTER_BUTTON =
-  "h-8 cursor-pointer rounded-md px-2.5 text-sm font-medium transition-[background-color,color] duration-fast outline-none focus-visible:shadow-focus";
+  "h-8 cursor-pointer rounded-md px-2.5 text-sm font-medium transition-[background-color,color] duration-fast outline-none focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
 const rangeError = (iso: string, min?: string, max?: string): string | null => {
   if (min && iso < min) return `Pick a date on or after ${isoToDisplay(min)}.`;
@@ -63,6 +63,8 @@ const DateField = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const editable = !disabled && !readOnly;
+  const today = useToday();
+  const todayBlocked = !today || rangeError(today, min, max) !== null;
 
   const draft = typed && typed.value === value ? typed.text : null;
   const setDraft = (text: string | null, emitted = value) =>
@@ -85,6 +87,7 @@ const DateField = ({
         : null,
     error ?? localError,
     !!required || !!validate,
+    shellProps.shakeKey,
   );
   const shownError = validation.error;
   const shownHint =
@@ -102,6 +105,12 @@ const DateField = ({
   };
 
   useDismiss(rootRef, open, () => setOpen(false));
+
+  const handleRootBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (open && next instanceof Node && !rootRef.current?.contains(next))
+      setOpen(false);
+  };
 
   const handleType = (raw: string) => {
     const masked = maskDateInput(raw);
@@ -121,7 +130,7 @@ const DateField = ({
   };
 
   const handleKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown" && event.altKey) {
+    if (event.key === "ArrowDown" && event.altKey && editable) {
       event.preventDefault();
       setOpen(true);
     } else if (event.key === "Escape" && open) {
@@ -132,7 +141,7 @@ const DateField = ({
   };
 
   return (
-    <div ref={rootRef} className={className}>
+    <div ref={rootRef} onBlur={handleRootBlur} className={className}>
       <FieldShell
         {...shellProps}
         id={id}
@@ -203,9 +212,10 @@ const DateField = ({
                     type="button"
                     className={cn(
                       FOOTER_BUTTON,
-                      "text-brand hover:bg-primary-50",
+                      "text-brand hover:bg-brand-soft",
                     )}
-                    onClick={() => pick(toIsoDate(new Date()))}
+                    disabled={todayBlocked}
+                    onClick={() => today && pick(today)}
                   >
                     Today
                   </button>

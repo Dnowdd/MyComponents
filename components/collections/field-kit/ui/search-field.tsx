@@ -6,15 +6,15 @@ import { TextField, type TextFieldProps } from "./text-field";
 
 type SearchFieldProps = Omit<
   TextFieldProps,
-  "label" | "type" | "leadingIcon" | "clearable" | "onValueChange"
+  "label" | "type" | "preset" | "leadingIcon" | "clearable" | "onValueChange"
 > & {
   label?: string;
-  onChange: (value: string) => void;
+  onValueChange: (value: string) => void;
 };
 
 const SearchField = ({
   label = "Search",
-  onChange,
+  onValueChange,
   ...props
 }: SearchFieldProps) => (
   <TextField
@@ -26,7 +26,7 @@ const SearchField = ({
     autoComplete="off"
     leadingIcon={<SearchIcon size={16} />}
     clearable
-    onValueChange={onChange}
+    onValueChange={onValueChange}
     inputClassName="[&::-webkit-search-cancel-button]:hidden"
   />
 );

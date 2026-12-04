@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
+
 import { cn } from "../lib/kit";
 import type { FieldBaseProps } from "./field";
-import { SelectField, type SelectFieldOption } from "./select-field";
+import { SelectField, normalize, type SelectFieldOption } from "./select-field";
 
 export interface BrazilState {
   value: string;
@@ -47,8 +49,18 @@ export const BRAZIL_STATES: BrazilState[] = [
 ];
 
 export const findBrazilState = (value?: string | null): BrazilState | null => {
-  const code = (value ?? "").trim().toUpperCase();
-  return BRAZIL_STATES.find((item) => item.value === code) ?? null;
+  const text = (value ?? "").trim();
+  if (!text) return null;
+  const code = text.toUpperCase();
+  const needle = normalize(text);
+  return (
+    BRAZIL_STATES.find(
+      (item) =>
+        item.value === code ||
+        normalize(item.name) === needle ||
+        normalize(item.label) === needle,
+    ) ?? null
+  );
 };
 
 export const normalizeStateValue = (value?: string | null): string =>
@@ -96,21 +108,27 @@ interface StateFlagProps {
 
 const StateFlag = ({ code, className }: StateFlagProps) => {
   const slug = SLUGS[code];
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImage = !!slug && failed !== slug;
 
   return (
     <span
       className={cn(
-        "inline-flex h-3.5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-xs bg-surface-hover text-2xs font-semibold text-muted ring ring-neutral-900/10",
+        "inline-flex h-3.5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-xs bg-surface-hover text-2xs font-semibold text-muted ring ring-strong/10",
         className,
       )}
       aria-hidden="true"
     >
-      {slug ? (
+      {showImage ? (
         <img
           src={`${STATE_FLAGS_PATH}/${slug}.svg`}
           alt=""
           className="size-full object-cover"
           loading="lazy"
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth === 0) setFailed(slug);
+          }}
+          onError={() => setFailed(slug)}
         />
       ) : (
         code.slice(0, 2)

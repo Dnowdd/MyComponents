@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -8,6 +9,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { LoaderCircleIcon, SearchIcon, XIcon } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -41,22 +43,38 @@ export type RenderSearchItem = (
   state: SearchItemState,
 ) => ReactNode;
 
-const isMac = (): boolean =>
-  typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad/.test(navigator.platform);
+const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform);
 
-export const modKeyLabel = (): string => (isMac() ? "⌘" : "Ctrl");
+const subscribeNothing = () => () => undefined;
 
-const LABELS: Record<string, () => string> = {
+const useIsMac = (): boolean =>
+  useSyncExternalStore(subscribeNothing, isMac, () => false);
+
+export const modKeyLabel = (mac = false): string => (mac ? "⌘" : "Ctrl");
+
+const LABELS: Record<string, (mac: boolean) => string> = {
   mod: modKeyLabel,
   enter: () => "↵",
   up: () => "↑",
   down: () => "↓",
+  left: () => "←",
+  right: () => "→",
   esc: () => "Esc",
+  space: () => "Space",
+  tab: () => "Tab",
 };
 
-export const keyLabel = (key: string): string =>
-  LABELS[key.toLowerCase()]?.() ?? key.toUpperCase();
+const KEY_ALIASES: Record<string, string> = {
+  up: "arrowup",
+  down: "arrowdown",
+  left: "arrowleft",
+  right: "arrowright",
+  esc: "escape",
+  space: " ",
+};
+
+export const keyLabel = (key: string, mac = false): string =>
+  LABELS[key.toLowerCase()]?.(mac) ?? key.toUpperCase();
 
 interface KbdProps {
   children: ReactNode;
@@ -74,16 +92,19 @@ const Kbd = ({ children, className }: KbdProps) => (
   </kbd>
 );
 
-export const KeyCombo = ({ keys }: { keys: string[] }) => (
-  <span
-    className="inline-flex items-center gap-1"
-    aria-label={keys.map(keyLabel).join(" + ")}
-  >
-    {keys.map((key) => (
-      <Kbd key={key}>{keyLabel(key)}</Kbd>
-    ))}
-  </span>
-);
+export const KeyCombo = ({ keys }: { keys: string[] }) => {
+  const mac = useIsMac();
+  return (
+    <span
+      className="inline-flex items-center gap-1"
+      aria-label={keys.map((key) => keyLabel(key, mac)).join(" + ")}
+    >
+      {keys.map((key) => (
+        <Kbd key={key}>{keyLabel(key, mac)}</Kbd>
+      ))}
+    </span>
+  );
+};
 
 const HINTS = [
   { keys: ["down", "up"], label: "Move" },
@@ -111,6 +132,20 @@ interface SearchResultsProps {
   onPick: (item: SearchItem) => void;
   renderItem?: RenderSearchItem;
 }
+
+const revealItem = (item: HTMLElement) => {
+  const container = item.offsetParent;
+  if (!(container instanceof HTMLElement)) return;
+  const title = item.previousElementSibling;
+  const lead = title?.hasAttribute("data-title")
+    ? (title as HTMLElement)
+    : item;
+  const top = lead.parentElement?.previousElementSibling ? lead.offsetTop : 0;
+  const bottom = item.offsetTop + item.offsetHeight;
+  if (top < container.scrollTop) container.scrollTop = top;
+  else if (bottom > container.scrollTop + container.clientHeight)
+    container.scrollTop = bottom - container.clientHeight + 8;
+};
 
 const DefaultItem = ({ item }: { item: SearchItem }) => (
   <>
@@ -154,14 +189,18 @@ const SearchResults = ({
 }: SearchResultsProps) => {
   const groupId = useId();
   const listRef = useRef<HTMLDivElement>(null);
+  const byPointer = useRef(false);
 
   useEffect(() => {
+    if (byPointer.current) {
+      byPointer.current = false;
+      return;
+    }
     if (!activeId) return;
-    Array.from(
+    const item = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>("[data-item]") ?? [],
-    )
-      .find((element) => element.dataset.item === activeId)
-      ?.scrollIntoView?.({ block: "nearest" });
+    ).find((element) => element.dataset.item === activeId);
+    if (item) revealItem(item);
   }, [activeId]);
 
   return (
@@ -174,15 +213,16 @@ const SearchResults = ({
         className="grid gap-1"
         onMouseDown={(event) => event.preventDefault()}
       >
-        {sections.map((section) => (
+        {sections.map((section, sectionIndex) => (
           <div
             key={section.id}
             role="group"
-            aria-labelledby={`${listId}-${section.id}`}
+            aria-labelledby={`${listId}-section-${sectionIndex}`}
             className="grid gap-0.5 border-t border-line pt-2 first:border-t-0 first:pt-0"
           >
             <p
-              id={`${listId}-${section.id}`}
+              id={`${listId}-section-${sectionIndex}`}
+              data-title=""
               className="px-2.5 pt-1 pb-1.5 text-caption font-medium text-muted"
             >
               {section.title}
@@ -197,7 +237,11 @@ const SearchResults = ({
                   data-item={item.id}
                   aria-selected={active}
                   aria-disabled={item.disabled || undefined}
-                  onMouseMove={() => !active && onActivate(item.id)}
+                  onMouseMove={() => {
+                    if (active || item.disabled) return;
+                    byPointer.current = true;
+                    onActivate(item.id);
+                  }}
                   onClick={() => !item.disabled && onPick(item)}
                   className={cn(
                     "relative flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5",
@@ -251,11 +295,11 @@ const matchesShortcut = (
   keys: string[],
 ) => {
   const wantsMod = keys.includes("mod");
-  const key = keys.find((part) => part !== "mod");
+  const key = keys.find((part) => part !== "mod")?.toLowerCase();
   return (
     wantsMod === (event.metaKey || event.ctrlKey) &&
     !!key &&
-    event.key.toLowerCase() === key.toLowerCase()
+    event.key.toLowerCase() === (KEY_ALIASES[key] ?? key)
   );
 };
 
@@ -289,7 +333,8 @@ const SearchCombobox = ({
   const current = items.some((item) => item.id === activeId)
     ? activeId
     : (items[0]?.id ?? null);
-  const optionId = (item: SearchItem) => `${id}-item-${item.id}`;
+  const optionId = (item: SearchItem) =>
+    `${id}-item-${visibleSections.flatMap((section) => section.items).indexOf(item)}`;
   const activeItem = items.find((item) => item.id === current);
 
   useDismiss(rootRef, open, () => setOpen(false));
@@ -297,6 +342,12 @@ const SearchCombobox = ({
   const focusFromShortcut = useEffectEvent(
     (event: globalThis.KeyboardEvent) => {
       if (!shortcut || !matchesShortcut(event, shortcut)) return;
+      const target = event.target as HTMLElement | null;
+      const editing =
+        !!target &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (editing && !shortcut.includes("mod")) return;
       event.preventDefault();
       inputRef.current?.focus();
       setOpen(true);
@@ -320,9 +371,16 @@ const SearchCombobox = ({
   };
 
   const handleKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    const shortcutItem = items.find(
-      (item) => item.shortcut && matchesShortcut(event, item.shortcut),
-    );
+    const typing =
+      event.key.length === 1 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey;
+    const shortcutItem = typing
+      ? undefined
+      : items.find(
+          (item) => item.shortcut && matchesShortcut(event, item.shortcut),
+        );
     if (open && shortcutItem) {
       event.preventDefault();
       pick(shortcutItem);
@@ -333,15 +391,24 @@ const SearchCombobox = ({
     } else if (event.key === "Enter" && open && activeItem) {
       event.preventDefault();
       pick(activeItem);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && (open || query)) {
       event.preventDefault();
+      event.stopPropagation();
       if (open) setOpen(false);
       else onQueryChange("");
     }
   };
 
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  };
+
   return (
-    <div ref={rootRef} className={cn("relative", className)}>
+    <div
+      ref={rootRef}
+      className={cn("relative", className)}
+      onBlur={handleBlur}
+    >
       <div
         className={cn(
           "flex items-center gap-2 border pr-2 pl-3.5 transition-[border-color,box-shadow,background-color] duration-fast focus-within:border-brand focus-within:bg-surface focus-within:shadow-focus",
@@ -374,6 +441,7 @@ const SearchCombobox = ({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onKeyDown={handleKey}
           className="h-full min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-subtle [&::-webkit-search-cancel-button]:hidden"
         />
@@ -423,19 +491,18 @@ const SearchCombobox = ({
               panelClassName,
             )}
           >
-            <div className="max-h-[min(30rem,70vh)] overflow-y-auto overscroll-contain p-2">
+            <div className="relative max-h-[min(30rem,70vh)] overflow-y-auto overscroll-contain p-2">
               {header && <div className="px-2.5 pt-1.5 pb-3">{header}</div>}
-              {visibleSections.length ? (
-                <SearchResults
-                  listId={listId}
-                  sections={visibleSections}
-                  activeId={current}
-                  optionId={optionId}
-                  onActivate={setActiveId}
-                  onPick={pick}
-                  renderItem={renderItem}
-                />
-              ) : (
+              <SearchResults
+                listId={listId}
+                sections={visibleSections}
+                activeId={current}
+                optionId={optionId}
+                onActivate={setActiveId}
+                onPick={pick}
+                renderItem={renderItem}
+              />
+              {visibleSections.length === 0 && (
                 <p
                   className="px-3 py-8 text-center text-sm text-muted"
                   role="status"
