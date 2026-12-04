@@ -71,6 +71,10 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
   );
 
   useEffect(() => {
+    document.title = `${gallery[index].name} · MyComponents`;
+  }, [gallery, index]);
+
+  useEffect(() => {
     let last = parseHash(window.location.hash).collection;
     let pending: ReturnType<typeof setTimeout> | undefined;
     const onHash = () => {
@@ -124,10 +128,12 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
         <a
           className="brand"
           href={"#" + gallery[0].id}
-          aria-label="my-components, first collection"
+          aria-label="MyComponents, first collection"
         >
           <Logo />
-          <span>my-components</span>
+          <span>
+            <span className="brand-my">My</span>Components
+          </span>
         </a>
         <Search gallery={gallery} current={gallery[index].id} />
         <div className="header-actions">

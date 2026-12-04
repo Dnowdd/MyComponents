@@ -1,4 +1,4 @@
-# my-components
+# MyComponents
 
 Galeria de coleções de componentes React. Cada prévia usa o componente cujo código aparece no visualizador e é entregue pelo MCP.
 

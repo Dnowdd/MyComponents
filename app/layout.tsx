@@ -5,7 +5,7 @@ import "./slides.css";
 const themeScript = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}`;
 
 export const metadata: Metadata = {
-  title: "my-components",
+  title: "MyComponents",
   description:
     "Themed collections of interactive React components, ready to copy or pull into your project over MCP.",
   icons: { icon: "/icon.svg" },

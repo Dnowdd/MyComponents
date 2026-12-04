@@ -52,21 +52,12 @@ export function Icon({
 }
 export function Logo() {
   return (
-    <svg
-      className="logo"
-      width="30"
-      height="30"
-      viewBox="0 0 40 40"
-      aria-hidden="true"
-    >
-      <rect className="logo-bg" width="40" height="40" rx="11" />
-      <path
-        className="logo-bars"
-        d="M9 18v7m5-13v18m6-22v18m6-13v19m5-16v7"
-        fill="none"
-        strokeWidth="3.4"
-        strokeLinecap="round"
-      />
+    <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="11" fill="#3355ff" />
+      <rect x="10" y="10" width="9" height="9" rx="2.5" fill="#f3f3f8" />
+      <rect x="21" y="10" width="9" height="9" rx="2.5" fill="#c4d1ff" />
+      <rect x="10" y="21" width="9" height="9" rx="2.5" fill="#f1c9f7" />
+      <circle cx="25.5" cy="25.5" r="4.5" fill="#fcc4ad" />
     </svg>
   );
 }
