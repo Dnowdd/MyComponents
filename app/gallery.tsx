@@ -13,6 +13,9 @@ import { themes } from "@/lib/themes";
 import { McpDialog, SourceDialog } from "./dialogs";
 import { Icon, Logo } from "./icons";
 import { Slide } from "./slides";
+import { parseHash, reveal } from "./reveal";
+import Search from "./search";
+import StyleControl from "./style-control";
 import ThemeToggle from "./theme-toggle";
 
 const MOVE_MS = 700;
@@ -22,15 +25,16 @@ function subscribeHash(callback: () => void) {
   return () => window.removeEventListener("hashchange", callback);
 }
 
-const readHash = () => window.location.hash.slice(1);
+const readHash = () => parseHash(window.location.hash).collection;
 const serverHash = () => "";
 
 function ignoresKeys(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return (
     target.isContentEditable ||
-    target.closest("input, textarea, select, [role=slider], [role=tablist]") !==
-      null
+    target.closest(
+      "input, textarea, select, [role=slider], [role=tablist], [role=listbox], [data-item]",
+    ) !== null
   );
 }
 
@@ -43,6 +47,7 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
   const [moving, setMoving] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [source, setSource] = useState<{
+    collectionId: string;
     component: GalleryComponent;
     variantId: string;
   } | null>(null);
@@ -66,12 +71,41 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
   );
 
   useEffect(() => {
-    window.addEventListener("hashchange", animate);
+    let last = parseHash(window.location.hash).collection;
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const onHash = () => {
+      const target = parseHash(window.location.hash);
+      const changed = target.collection !== last;
+      last = target.collection;
+      if (changed) animate();
+      clearTimeout(pending);
+      if (target.component)
+        pending = setTimeout(() => reveal(target), changed ? MOVE_MS : 0);
+    };
+    const initial = parseHash(window.location.hash);
+    const frame = initial.component
+      ? requestAnimationFrame(() => reveal(initial))
+      : 0;
+    window.addEventListener("hashchange", onHash);
     return () => {
-      window.removeEventListener("hashchange", animate);
+      window.removeEventListener("hashchange", onHash);
+      cancelAnimationFrame(frame);
+      clearTimeout(pending);
       clearTimeout(timer.current);
     };
   }, [animate]);
+
+  useEffect(() => {
+    const guard = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -87,15 +121,25 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
   return (
     <div className={"app" + (moving ? " moving" : "")}>
       <header className="glass glass-header">
-        <a className="brand" href={"#" + gallery[0].id} aria-label="my-components, first collection">
+        <a
+          className="brand"
+          href={"#" + gallery[0].id}
+          aria-label="my-components, first collection"
+        >
           <Logo />
           <span>my-components</span>
         </a>
+        <Search gallery={gallery} current={gallery[index].id} />
         <div className="header-actions">
+          <StyleControl />
           <ThemeToggle />
-          <button className="mcp-btn" onClick={() => setMcpOpen(true)}>
+          <button
+            className="mcp-btn"
+            aria-label="Connect MCP"
+            onClick={() => setMcpOpen(true)}
+          >
             <Icon name="plug" size={15} />
-            <span>Connect MCP</span>
+            <span className="mcp-label">Connect MCP</span>
           </button>
         </div>
       </header>
@@ -104,7 +148,7 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
         className="viewport"
         onTouchStart={(e) => {
           const target = e.target as HTMLElement;
-          touch.current = target.closest(".card-stage, input, .seg")
+          touch.current = target.closest(".shelf, input, .seg")
             ? null
             : { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }}
@@ -136,7 +180,7 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
                   collection={c}
                   theme={themes[c.id]}
                   onSource={(component, variantId) =>
-                    setSource({ component, variantId })
+                    setSource({ collectionId: c.id, component, variantId })
                   }
                 />
               </section>
@@ -145,41 +189,46 @@ export default function Gallery({ gallery }: { gallery: GalleryCollection[] }) {
         </div>
       </main>
 
-      <nav className="glass dock" aria-label="Collections">
-        <button
-          className="dock-arrow"
-          aria-label="Previous collection"
-          onClick={() => go(index - 1)}
-        >
-          <Icon name="left" size={16} />
-        </button>
-        <ol>
-          {gallery.map((c, i) => (
-            <li key={c.id}>
-              <button
-                aria-current={i === index ? "page" : undefined}
-                onClick={() => go(i)}
-                style={{ "--dot": themes[c.id].accent } as CSSProperties}
-              >
-                <i aria-hidden="true" />
-                <span className="dock-num">{String(i + 1).padStart(2, "0")}</span>
-                <span className="dock-name">{c.name}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        <button
-          className="dock-arrow"
-          aria-label="Next collection"
-          onClick={() => go(index + 1)}
-        >
-          <Icon name="right" size={16} />
-        </button>
-      </nav>
+      {gallery.length > 1 && (
+        <nav className="glass dock" aria-label="Collections">
+          <button
+            className="dock-arrow"
+            aria-label="Previous collection"
+            onClick={() => go(index - 1)}
+          >
+            <Icon name="left" size={16} />
+          </button>
+          <ol>
+            {gallery.map((c, i) => (
+              <li key={c.id}>
+                <button
+                  aria-current={i === index ? "page" : undefined}
+                  onClick={() => go(i)}
+                  style={{ "--dot": themes[c.id].accent } as CSSProperties}
+                >
+                  <i aria-hidden="true" />
+                  <span className="dock-num">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="dock-name">{c.name}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button
+            className="dock-arrow"
+            aria-label="Next collection"
+            onClick={() => go(index + 1)}
+          >
+            <Icon name="right" size={16} />
+          </button>
+        </nav>
+      )}
 
       {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
       {source && (
         <SourceDialog
+          collectionId={source.collectionId}
           component={source.component}
           initialVariant={source.variantId}
           onClose={() => setSource(null)}

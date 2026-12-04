@@ -1,0 +1,101 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+import { cn } from "../lib/kit";
+import { MONTH_NAMES } from "./calendar";
+import type { FieldBaseProps } from "./field";
+import { SelectField, type SelectFieldOption } from "./select-field";
+
+interface MonthYearFieldProps extends Pick<
+  FieldBaseProps,
+  "error" | "hint" | "required" | "disabled" | "shakeKey" | "className"
+> {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  emptyLabel?: string;
+  fillMonth?: string;
+}
+
+const YEARS_BACK = 5;
+const YEARS_AHEAD = 10;
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+const yearRange = (current: number, selected: number | null): number[] => {
+  const first = Math.min(current - YEARS_BACK, selected ?? current);
+  const last = Math.max(current + YEARS_AHEAD, selected ?? current);
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+};
+
+const subscribeNever = () => () => {};
+const readYear = () => new Date().getFullYear();
+
+const MonthYearField = ({
+  label,
+  value,
+  onChange,
+  emptyLabel = "Any month",
+  fillMonth = "01",
+  className,
+  ...field
+}: MonthYearFieldProps) => {
+  const currentYear = useSyncExternalStore(
+    subscribeNever,
+    readYear,
+    () => null,
+  );
+  const valid = MONTH_PATTERN.test(value);
+  const [year, month] = valid ? value.split("-") : ["", ""];
+
+  const months: SelectFieldOption[] = [
+    { value: "", label: emptyLabel },
+    ...MONTH_NAMES.map((name, index) => ({
+      value: pad(index + 1),
+      label: name,
+    })),
+  ];
+
+  const anchor = currentYear ?? (valid ? Number(year) : null);
+  const years: SelectFieldOption[] = (
+    anchor === null ? [] : yearRange(anchor, valid ? Number(year) : null)
+  ).map((option) => ({ value: String(option), label: String(option) }));
+
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2",
+        className,
+      )}
+    >
+      <SelectField
+        {...field}
+        label={label}
+        options={months}
+        value={month}
+        searchable
+        onValueChange={(next) =>
+          onChange(
+            next && (year || currentYear)
+              ? `${year || currentYear}-${next}`
+              : "",
+          )
+        }
+      />
+      <SelectField
+        disabled={field.disabled}
+        label="Year"
+        placeholder="Year"
+        options={years}
+        value={year || null}
+        onValueChange={(next) =>
+          onChange(next ? `${next}-${month || fillMonth}` : "")
+        }
+      />
+    </div>
+  );
+};
+
+export { MonthYearField };
